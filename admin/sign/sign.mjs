@@ -3,9 +3,35 @@ import { app, brand, contractDetails, displayDate, escape } from '../ui.mjs';
 import { signingStatus, signingLabel } from './status.mjs';
 import { signatureFields, signaturePad } from './pad.mjs';
 
+const deliveryLabels = {
+  no_consent: 'לא ניתנה הסכמה לשליחה בוואטסאפ.',
+  pending: 'החוזה ממתין לשליחה.',
+  preparing: 'החוזה בהכנה לשליחה.',
+  sending: 'בקשת השליחה בתהליך.',
+  uncertain: 'טרם התקבל אישור שליחה. ממתינים לעדכון מ־Meta.',
+  accepted: 'Meta קיבלה את הבקשה. ממתינים לאישור שליחה.',
+  sent: 'החוזה נשלח ללקוח בוואטסאפ.',
+  delivered: 'החוזה נמסר ללקוח בוואטסאפ.',
+  failed: 'שליחת החוזה בוואטסאפ נכשלה.',
+};
+
+function deliveryPanel(contract) {
+  const delivery = contract.whatsappDelivery;
+  const message = deliveryLabels[delivery?.status] || 'אין בקשת שליחה עבור חוזה זה.';
+  const retry = contract.whatsappEnabled && ['failed', 'pending'].includes(delivery?.status);
+  return `<section class="panel section screen-only" id="signing-controls">
+    <h2>החתימות הושלמו</h2>
+    <p id="signing-feedback" role="status" aria-live="polite">${message}
+    ${delivery?.sent_at ? ' · ' + displayDate(delivery.sent_at) : ''}</p>
+    ${retry ? '<button class="quiet" type="button" data-action="whatsapp-retry">ניסיון שליחה חוזר</button>' : ''}
+    <button class="quiet" type="button" id="refresh-delivery">עדכון סטטוס</button>
+    <p class="error" id="signing-error" role="alert"></p></section>`;
+}
+
 function signingPanel(contract) {
   const state = signingStatus(contract);
-  if (['signed', 'cancelled'].includes(state)) return '';
+  if (state === 'signed') return deliveryPanel(contract);
+  if (state === 'cancelled') return '';
   if (!contract.signingTest && !contract.signingManual) {
     if (!['draft', 'awaiting_signature', 'expired'].includes(state)) return '';
     return `<section class="panel section screen-only" id="signing-controls"><h2>חתימה</h2>
@@ -34,6 +60,8 @@ function connectSigning(id) {
   const feedback = panel?.querySelector('#signing-feedback');
   if (!feedback) return;
   const failure = panel.querySelector('#signing-error');
+  const refresh = panel.querySelector('#refresh-delivery');
+  if (refresh) refresh.onclick = () => render().catch(error => { failure.textContent = error.message; });
   const run = async (button, action, body = {}) => {
     button.disabled = true;
     failure.textContent = '';

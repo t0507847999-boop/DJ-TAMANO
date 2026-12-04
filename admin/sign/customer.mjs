@@ -45,6 +45,7 @@ async function contractPage() {
     <div id="approved-pages"><p role="status">טוען את כל עמודי החוזה…</p></div>
     <form id="customer-sign" hidden>${signatureFields}
     <label class="check"><input type="checkbox" name="consent" required>קראתי את מלוא החוזה ואני מסכים/ה לתנאיו ולחתימה אלקטרונית.</label>
+    ${contract.whatsappConsent ? `<label class="check"><input type="checkbox" name="whatsappOptIn">${escape(contract.whatsappConsent)}</label>` : ''}
     <button class="primary">אישור ושליחת חתימה</button></form>` + message;
   const pages = await api('pages');
   const nodes = pages.map((image, index) => {
@@ -61,7 +62,8 @@ async function contractPage() {
   form.onsubmit = event => {
     event.preventDefault();
     buttonAction(event.submitter, async () => {
-      await api('complete', { ...signature(), token, approved: contract.hash });
+      await api('complete', { ...signature(), token, approved: contract.hash,
+        whatsappOptIn: form.elements.whatsappOptIn?.checked === true });
       await contractPage();
     });
   };

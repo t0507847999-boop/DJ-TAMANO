@@ -17,3 +17,5 @@ services:
         sync: false
       - key: TAMANO_SIGNING_MODE
         value: manual
+      - key: WHATSAPP_SIGNED_DELIVERY_ENABLED
+        value: 'false'

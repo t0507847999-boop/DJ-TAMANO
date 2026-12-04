@@ -32,6 +32,7 @@ const handle = createHandler({
   redis: production ? redisClient(UPSTASH_REDIS_REST_URL.trim(), UPSTASH_REDIS_REST_TOKEN.trim()) : undefined,
   signingMode: production ? (TAMANO_SIGNING_MODE?.trim() === 'manual' ? 'manual' : '') : undefined,
   pdfRenderer: production ? runRenderer : undefined,
+  whatsappWorker: production,
 });
 const server = createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/healthz') {

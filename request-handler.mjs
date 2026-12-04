@@ -22,7 +22,7 @@ const json = (res, status, value) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(value));
 };
-export function createHandler({ origin, hosted = false, redis, signingMode, pdfRenderer }) {
+export function createHandler({ origin, hosted = false, redis, signingMode, pdfRenderer, whatsappWorker }) {
   const authority = new URL(origin).host;
   const url = (process.env.SUPABASE_URL || '').trim();
   const key = (process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
@@ -36,12 +36,16 @@ export function createHandler({ origin, hosted = false, redis, signingMode, pdfR
   }
   const pdfStorageKey = process.env.SUPABASE_SECRET_KEY?.trim() || '';
   if (pdfStorageKey && (!url || !pdfStorageKey.startsWith('sb_secret_'))) throw new Error('Invalid server-only Storage key.');
-  const admin = createAdmin(url, key, origin, pdfStorageKey, { redis, signingMode, pdfRenderer });
+  const admin = createAdmin(url, key, origin, pdfStorageKey, { redis, signingMode, pdfRenderer, whatsappWorker });
   return async function handle(req, res) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (req.headers.host !== authority) return json(res, 403, { error: 'invalid_host' });
     const request = new URL(req.url, origin);
     let path = request.pathname;
+    if (path === '/webhooks/whatsapp' && admin.whatsappWebhook) {
+      try { return await admin.whatsappWebhook(req, res, request, json); }
+      catch (error) { return admin.failure(res, error, json); }
+    }
     if (hosted && path === '/api/crm') {
       const originalPath = request.searchParams.get('__tamano_path');
       if (!originalPath || !/^\/(admin|sign)(?:\/|$)/.test(originalPath)) return json(res, 404, { error: 'not_found' });

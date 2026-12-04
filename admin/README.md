@@ -169,3 +169,50 @@ CRM records and signing state are stored in Supabase Postgres. PDFs are stored i
 Supabase Storage and sessions in Upstash Redis. Render requires no persistent disk
 for these records.
 
+## Automatic delivery of signed PDFs in WhatsApp
+
+1. Apply `supabase/migrations/202612050009_signed_whatsapp.sql` after migration 008
+   before enabling delivery. The migration leaves previously signed contracts
+   untouched. The customer can opt in separately when signing, for the number on
+   that contract. The opt-in, wording version and timestamp are persisted when
+   the signature is accepted. An unchecked box still allows the customer to sign.
+2. In WhatsApp Manager, create a Hebrew (`he`) Utility template with a **Document**
+   header. Use a static transactional body such as
+   “החוזה שלך עם DJ TAMANO נחתם על ידי שני הצדדים. עותק החוזה החתום מצורף להודעה.”
+   Use a fictional sample PDF for approval. Use no body variables or dynamic
+   buttons. The app verifies that Meta reports the template as approved and Utility
+   before uploading the real PDF.
+3. In the Render service's **Environment**, set the values below. Use a Meta token
+   with access to this WABA and sender number and the
+   `whatsapp_business_messaging` and `whatsapp_business_management` permissions.
+
+   | Variable | Value |
+   | --- | --- |
+   | `WHATSAPP_SIGNED_DELIVERY_ENABLED` | `false` during setup. After testing, set it to `true` in the Blueprint when ready to enable sending. |
+   | `WHATSAPP_ACCESS_TOKEN` | Meta access token |
+   | `WHATSAPP_PHONE_NUMBER_ID` | Meta sender phone-number ID |
+   | `WHATSAPP_BUSINESS_ACCOUNT_ID` | WhatsApp Business Account ID |
+   | `WHATSAPP_GRAPH_API_VERSION` | Graph API version supported by your Meta app, including the `v` prefix |
+   | `WHATSAPP_SIGNED_TEMPLATE_NAME` | Approved Hebrew document template name |
+   | `WHATSAPP_APP_SECRET` | Meta app secret for verifying callback signatures |
+   | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | Random verification token chosen for this callback |
+
+   Keep the existing Supabase and Upstash variables and `TAMANO_SIGNING_MODE=manual`.
+   The WhatsApp integration stays disabled unless explicitly enabled.
+4. With sending still disabled, register `https://dj-tamano-crm.onrender.com/webhooks/whatsapp`
+   in Meta using the same verification token. Set the app secret, sender phone-number ID and
+   WABA ID in Render before subscribing to the WABA's `messages` events. GET verification
+   needs the verification token. POST validates Meta's signature and the configured account
+   and sender IDs. Once you enable delivery, test with an opted-in recipient and a fictional
+   contract. Verify receipt of the attachment and the status in the signed contract screen.
+
+The server uploads the hash-verified PDF from private Supabase Storage directly to
+Meta, then sends a document-header template using the returned media ID. The signed
+contract screen shows the signing completion alert and WhatsApp status. The message
+ID and send time are stored in Supabase. Meta's API acceptance, send confirmation and
+delivery confirmation have distinct statuses. The retry button is available after a
+confirmed failure. An ambiguous network result waits for a signed Meta callback so
+a retry cannot accidentally send the same PDF twice. Pending work and expired
+preparation claims are picked up while the Render process is awake. On a free
+instance that has spun down, processing resumes when it wakes.
+

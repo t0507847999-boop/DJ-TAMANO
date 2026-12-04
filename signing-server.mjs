@@ -1,6 +1,6 @@
 import { sessionStore } from './sessions.mjs';
 import { createHash, randomBytes } from 'node:crypto';
-import { sendWhatsAppContract, whatsappContractMessage, normalizeWhatsAppRecipient } from './whatsapp-server.mjs';
+import { sendWhatsAppContract, whatsappContractMessage, normalizeWhatsAppRecipient, createSignedWhatsApp, whatsappConsentText } from './whatsapp-server.mjs';
 import { contractPdf, applySignatures, printPages } from './contract-pdf.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -25,13 +25,34 @@ export function validInk(ink) {
     })) && movement >= 0.025;
 }
 
-export function createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer }) {
+export function createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer, whatsappWorker }) {
   const testEmail = process.env.TAMANO_SIGNING_TEST_EMAIL?.trim().toLowerCase();
   const testContract = process.env.TAMANO_SIGNING_TEST_CONTRACT_ID?.trim().toLowerCase();
   const mode = signingMode ?? (process.env.TAMANO_SIGNING_MODE?.trim() === 'local-test' ? 'local-test' : '');
   const testEnabled = Boolean(service && mode === 'local-test' && testEmail && testContract);
   const manualEnabled = Boolean(service && mode === 'manual' && origin.startsWith('https:'));
   const enabled = testEnabled || manualEnabled;
+  const integration = createSignedWhatsApp(service);
+  const delivery = manualEnabled && integration?.deliver ? integration : null;
+  if (delivery && whatsappWorker) {
+    let running = false;
+    const drain = async () => {
+      if (running) return;
+      running = true;
+      try { await delivery.drain(); }
+      catch { console.error('Signed WhatsApp queue unavailable'); }
+      finally { running = false; }
+    };
+    setInterval(drain, 30000).unref();
+  }
+
+  async function deliveryStatus(client, id) {
+    const { data, error } = await client.from('crm_whatsapp_deliveries')
+      .select('status,sent_at,message_id').eq('contract_id', id).maybeSingle();
+    if (!delivery && ['42P01', 'PGRST205'].includes(error?.code)) return null;
+    if (error) throw error;
+    return data;
+  }
   const sessions = sessionStore('tamano:sign:' + origin, redis);
   const limits = new Map();
   const disabled = () => new HttpError(503, 'חתימת לקוחות מושבתת. זוהי סביבת בדיקה מקומית בלבד.');
@@ -90,6 +111,11 @@ export function createSigning({ service, origin, HttpError, readJson, draftWrite
     const contract = await repository.contract(id);
     if (!contract || !(manualEnabled || canTest(contract)) || (action === 'whatsapp' && !canTest(contract))) throw notTestContract();
     if (action === 'whatsapp-manual' && !canManual(contract)) throw notTestContract();
+    if (action === 'whatsapp-retry') {
+      if (!delivery || !contract.signedAt) throw denied();
+      await delivery.deliver(id, true);
+      return json(res, 200, { ok: true });
+    }
     const payload = { actor, contract: id, version: contract.version };
     if (['prepare', 'issue', 'whatsapp', 'whatsapp-manual'].includes(action)) {
       if (action === 'whatsapp' && !contract.templateVersion) {
@@ -134,8 +160,13 @@ export function createSigning({ service, origin, HttpError, readJson, draftWrite
       // Stage an immutable object first. The transaction publishes only a confirmed reference.
       await bucket.upload(path, bytes, { upsert: false, contentType: 'application/pdf', cacheControl: '0' });
       await fromStorage('tamano-signed-contracts', path, finalHash);
-      return json(res, 200, await rpc('finalize', { ...payload, name, approved: customer.hash,
-        date: customer.supplierDate, finalHash, path, consent: supplierConsent }));
+      const result = await rpc('finalize', { ...payload, name, approved: customer.hash,
+        date: customer.supplierDate, finalHash, path, consent: supplierConsent });
+      if (delivery) {
+        try { await delivery.deliver(id); }
+        catch { console.error('Signed WhatsApp delivery status unavailable'); }
+      }
+      return json(res, 200, result);
     }
     return json(res, 200, await rpc(action, payload));
   }
@@ -165,7 +196,8 @@ export function createSigning({ service, origin, HttpError, readJson, draftWrite
     checkTestRecord(record);
     if (action === 'info' && req.method === 'GET') {
       const { names, eventDate, venue, total, deposit, consumed, signedPath, hash } = record;
-      return json(res, 200, { names, eventDate, venue, total, deposit, consumed, signed: Boolean(signedPath), hash });
+      return json(res, 200, { names, eventDate, venue, total, deposit, consumed, signed: Boolean(signedPath), hash,
+        whatsappConsent: delivery ? whatsappConsentText : null });
     }
     if (['pdf', 'pages', 'download'].includes(action) && req.method === 'GET') {
       const final = action === 'download';
@@ -187,8 +219,13 @@ export function createSigning({ service, origin, HttpError, readJson, draftWrite
       const name = validateSignature(body);
       if (typeof body.token !== 'string' || !tokenPattern.test(body.token) || sha(body.token) !== session.hash ||
           body.approved !== record.hash || session.viewedHash !== record.hash) throw denied();
-      return json(res, 200, await rpc('accept', { hash: session.hash,
-        approved: body.approved, name, ink: body.ink, consent: customerConsent }));
+      const p = { hash: session.hash, approved: body.approved, name, ink: body.ink, consent: customerConsent };
+      if (!delivery || body.whatsappOptIn !== true) return json(res, 200, await rpc('accept', p));
+      const { data, error } = await service.rpc('crm_accept_with_whatsapp', { p, opted_in: true });
+      if (error?.message === 'SIGN_ACCESS') throw denied();
+      if (error?.message === 'SIGN_INPUT') throw bad();
+      if (error) throw error;
+      return json(res, 200, data);
     }
     throw new HttpError(404, 'הנתיב לא נמצא.');
   }
@@ -198,5 +235,6 @@ export function createSigning({ service, origin, HttpError, readJson, draftWrite
   const canTest = contract => Boolean(testEnabled && contract.id.toLowerCase() === testContract &&
     contract.email.trim().toLowerCase() === testEmail);
   const canManual = contract => manualEnabled || (origin.startsWith('https:') && canTest(contract));
-  return { admin, customer, enabled, canTest, canManual };
+  return { admin, customer, enabled, canTest, canManual, deliveryStatus,
+    deliveryEnabled: Boolean(delivery), webhook: integration?.webhook };
 }

@@ -61,7 +61,7 @@ async function readJson(req) {
   } catch { throw invalid(); }
 }
 
-export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signingMode, pdfRenderer } = {}) {
+export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signingMode, pdfRenderer, whatsappWorker } = {}) {
   const sessions = sessionStore('tamano:admin:' + origin, redis);
   const refreshing = new Map();
   const fetchWithTimeout = (input, init) => fetch(input, {
@@ -75,7 +75,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
   const userClient = token => createClient(url, key, { ...options, accessToken: async () => token });
   const service = pdfStorageKey ? createClient(url, pdfStorageKey, options) : null;
   const draftWriter = service?.storage.from('tamano-contract-drafts') || null;
-  const signing = createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer });
+  const signing = createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer, whatsappWorker });
   const setCookie = (res, value, lifetime) => res.setHeader('Set-Cookie',
     `${cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/admin; Max-Age=${lifetime}${origin.startsWith('https:') ? '; Secure' : ''}`);
   function sessionId(req) {
@@ -182,7 +182,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
       for (const contract of snapshot.contracts) Object.assign(contract, signing.get(contract.id));
       return json(res, 200, snapshot);
     }
-    const signingPath = /^\/admin\/api\/signing\/(prepare|issue|whatsapp|whatsapp-manual|revoke|cancel|supplier)\/([a-f\d-]{36})$/i.exec(path);
+    const signingPath = /^\/admin\/api\/signing\/(prepare|issue|whatsapp|whatsapp-manual|whatsapp-retry|revoke|cancel|supplier)\/([a-f\d-]{36})$/i.exec(path);
     if (req.method === 'POST' && signingPath && validId(signingPath[2])) {
       return signing.admin(req, res, signingPath[1], signingPath[2], actor, repository, json);
     }
@@ -215,7 +215,9 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
       if (!contract) throw new HttpError(404, 'המסמך לא נמצא.');
       if (!document[2]) {
         const states = await signingStates(client);
-        return json(res, 200, { ...contract, ...states.get(contract.id), signingTest: signing.canTest(contract), signingManual: signing.canManual(contract) });
+        return json(res, 200, { ...contract, ...states.get(contract.id), signingTest: signing.canTest(contract),
+          signingManual: signing.canManual(contract), whatsappEnabled: signing.deliveryEnabled,
+          whatsappDelivery: contract.signedAt ? await signing.deliveryStatus(client, contract.id) : null });
       }
       const { bytes } = await contractPdf(contract, repository, draftWriter, pdfRenderer);
       if (document[2] === '/print') return json(res, 200, await printPages(bytes, pdfRenderer));
@@ -256,5 +258,5 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     const message = Object.hasOwn(messages, error.message) ? messages[error.message] : null;
     return json(res, message ? 409 : 503, { message: message || 'הפעולה לא הושלמה. בדקו את החיבור ואת הגדרות מסד הנתונים.' });
   }
-  return { authorized, api, failure, customerSigning: signing.customer };
+  return { authorized, api, failure, customerSigning: signing.customer, whatsappWebhook: signing.webhook };
 }
