@@ -18,13 +18,21 @@ const deliveryLabels = {
 function deliveryPanel(contract) {
   const delivery = contract.whatsappDelivery;
   const message = deliveryLabels[delivery?.status] || 'אין בקשת שליחה עבור חוזה זה.';
+  const pdf = '/admin/api/contracts/' + encodeURIComponent(contract.id) + '/pdf?download=1';
   const retry = contract.whatsappEnabled && ['failed', 'pending'].includes(delivery?.status);
   return `<section class="panel section screen-only" id="signing-controls">
-    <h2>החתימות הושלמו</h2>
-    <p id="signing-feedback" role="status" aria-live="polite">${message}
-    ${delivery?.sent_at ? ' · ' + displayDate(delivery.sent_at) : ''}</p>
-    ${retry ? '<button class="quiet" type="button" data-action="whatsapp-retry">ניסיון שליחה חוזר</button>' : ''}
-    <button class="quiet" type="button" id="refresh-delivery">עדכון סטטוס</button>
+    <h2>החוזה נחתם בהצלחה</h2>
+    <p id="signing-feedback" role="status" aria-live="polite">שני הצדדים חתמו וה־PDF החתום זמין.</p>
+    <div class="actions">
+      <a class="primary" href="${pdf}">הורדת החוזה החתום כ־PDF</a>
+      ${contract.signedWhatsAppUrl ? `<a class="quiet" href="${escape(contract.signedWhatsAppUrl)}" target="_blank" rel="noopener noreferrer">פתיחת הודעה בוואטסאפ</a>`
+        : '<p class="muted">מספר הטלפון בחוזה אינו תקין לפתיחת וואטסאפ.</p>'}
+    </div>
+    ${contract.signedWhatsAppUrl ? '<p class="muted">צרפו להודעה בוואטסאפ את ה־PDF שהורדתם ושלחו אותה ידנית.</p>' : ''}
+    ${contract.whatsappEnabled ? `<p>${message}
+      ${delivery?.sent_at ? ' · ' + displayDate(delivery.sent_at) : ''}</p>
+      ${retry ? '<button class="quiet" type="button" data-action="whatsapp-retry">ניסיון שליחה חוזר</button>' : ''}
+      <button class="quiet" type="button" id="refresh-delivery">עדכון סטטוס</button>` : ''}
     <p class="error" id="signing-error" role="alert"></p></section>`;
 }
 
@@ -116,7 +124,7 @@ async function render() {
     <a href="/admin/#${archive}">חזרה לאזור הניהול</a>
     ${contract.kind === 'חתונה' ? '<a class="quiet" href="/admin/api/templates/wedding">הורדת תבנית החתונה המקורית</a>' : ''}
     <a class="quiet" href="${pdfUrl}" target="_blank" rel="noopener">תצוגה מקדימה של החוזה המלא</a>
-    <button class="quiet" id="download">הורדת חוזה PDF</button>
+    ${contract.signedAt ? '' : '<button class="quiet" id="download">הורדת חוזה PDF</button>'}
     <button class="quiet" id="print">הדפסת חוזה</button>
     </div><p class="error screen-only" role="alert"></p>
     <article class="panel section contract">${brand}<h1>פרטי החוזה במערכת</h1>
@@ -153,7 +161,7 @@ async function render() {
       print.disabled = false;
     }
   };
-  download.onclick = async () => {
+  if (download) download.onclick = async () => {
     download.disabled = true;
     try {
       const url = URL.createObjectURL(await repository.downloadPdf(id));

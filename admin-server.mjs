@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { repositoryFor } from './admin/supabase.mjs';
 import { contractPdf, loadContractTemplate, printPages } from './contract-pdf.mjs';
 import { createSigning } from './signing-server.mjs';
+import { signedContractWhatsAppUrl } from './whatsapp-server.mjs';
 import { kinds, statuses } from './admin/data.mjs';
 
 const cookieName = 'tamano_admin';
@@ -217,7 +218,8 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
         const states = await signingStates(client);
         return json(res, 200, { ...contract, ...states.get(contract.id), signingTest: signing.canTest(contract),
           signingManual: signing.canManual(contract), whatsappEnabled: signing.deliveryEnabled,
-          whatsappDelivery: contract.signedAt ? await signing.deliveryStatus(client, contract.id) : null });
+          whatsappDelivery: contract.signedAt ? await signing.deliveryStatus(client, contract.id) : null,
+          signedWhatsAppUrl: contract.signedAt ? signedContractWhatsAppUrl(contract.phone) : null });
       }
       const { bytes } = await contractPdf(contract, repository, draftWriter, pdfRenderer);
       if (document[2] === '/print') return json(res, 200, await printPages(bytes, pdfRenderer));

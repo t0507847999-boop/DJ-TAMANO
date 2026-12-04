@@ -216,3 +216,13 @@ a retry cannot accidentally send the same PDF twice. Pending work and expired
 preparation claims are picked up while the Render process is awake. On a free
 instance that has spun down, processing resumes when it wakes.
 
+### Manual sharing of the signed PDF
+
+With `WHATSAPP_SIGNED_DELIVERY_ENABLED=false`, the signed contract screen shows the
+completion notice and lets the administrator download the private PDF and open a
+WhatsApp composer for the contract phone number. Attach the downloaded file and
+send it from WhatsApp. The customer can also reopen their personal signing link
+while it is valid to download the signed PDF from the completion screen. Keep
+`TAMANO_SIGNING_MODE=manual` to enable the existing signing flow. No email variables
+or new Supabase migration are required for manual sharing.
+

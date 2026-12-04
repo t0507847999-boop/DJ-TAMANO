@@ -31,9 +31,9 @@ function buttonAction(button, action) {
 async function contractPage() {
   const contract = await api('info');
   if (contract.consumed) {
-    app.innerHTML = header + '<h1>החתימה התקבלה בהצלחה</h1>' + (contract.signed
-      ? `<a class="primary" href="${escape(endpoint('download'))}">הורדת החוזה החתום</a>`
-      : '<p>החוזה ממתין לחתימת ספק המוזיקה.</p><button class="quiet" id="refresh">בדיקת סטטוס</button>') + message;
+    app.innerHTML = header + (contract.signed
+      ? `<h1>החוזה נחתם בהצלחה</h1><a class="primary" href="${escape(endpoint('download'))}">הורדת החוזה החתום כ־PDF</a>`
+      : '<h1>החתימה התקבלה בהצלחה</h1><p>הורדת ה־PDF תהיה זמינה כאן אחרי חתימת ספק המוזיקה.</p><button class="quiet" id="refresh">בדיקת סטטוס</button>') + message;
     const refresh = app.querySelector('#refresh');
     if (refresh) refresh.onclick = () => buttonAction(refresh, contractPage);
     return;

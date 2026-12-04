@@ -9,6 +9,16 @@ export function normalizeWhatsAppRecipient(phone) {
   return number.slice(1);
 }
 
+export function signedContractWhatsAppUrl(phone) {
+  try {
+    const url = new URL('https://wa.me/' + normalizeWhatsAppRecipient(phone));
+    url.searchParams.set('text', 'שלום, החוזה עם DJ TAMANO נחתם על ידי שני הצדדים. מצורף עותק החוזה החתום.');
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 export function whatsappContractMessage(contract, token) {
   const text = value => ({ type: 'text', text: value });
   if (!/^[a-f0-9]{64}$/.test(token) || !/^\d{4}-\d{2}-\d{2}$/.test(contract.date)) {
