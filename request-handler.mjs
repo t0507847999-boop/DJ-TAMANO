@@ -7,11 +7,14 @@ import { createAdmin } from './admin-server.mjs';
 const root = dirname(fileURLToPath(import.meta.url));
 const types = {
   '.html': 'text/html; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 const staticAdmin = new Set(['admin/admin.css', 'admin/app.mjs', 'admin/data.mjs',
   'admin/runtime.mjs', 'admin/ui.mjs', 'admin/sign/sign.mjs', 'admin/login.mjs',
-  'admin/sign/status.mjs', 'admin/sign/pad.mjs', 'admin/sign/customer.mjs']);
+  'admin/sign/status.mjs', 'admin/sign/pad.mjs', 'admin/sign/customer.mjs',
+  'admin/pwa.mjs', 'admin/sw.mjs', 'admin/manifest.webmanifest',
+  'admin/icon-180.png', 'admin/icon-192.png', 'admin/icon-512.png']);
 const protectedPages = new Map([
   ['/admin', 'admin/index.html'], ['/admin/', 'admin/index.html'], ['/admin/index.html', 'admin/index.html'],
   ['/admin/sign', 'admin/sign/index.html'], ['/admin/sign/', 'admin/sign/index.html'],

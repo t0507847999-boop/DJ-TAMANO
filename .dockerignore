@@ -15,6 +15,10 @@ admin/**
 !admin/*.html
 !admin/*.css
 !admin/*.mjs
+!admin/manifest.webmanifest
+!admin/icon-180.png
+!admin/icon-192.png
+!admin/icon-512.png
 !admin/sign/
 !admin/sign/*.html
 !admin/sign/*.mjs

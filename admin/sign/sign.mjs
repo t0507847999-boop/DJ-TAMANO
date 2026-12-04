@@ -2,6 +2,7 @@ import { repository, request } from '../runtime.mjs';
 import { app, brand, contractDetails, displayDate, escape } from '../ui.mjs';
 import { signingStatus, signingLabel } from './status.mjs';
 import { signatureFields, signaturePad } from './pad.mjs';
+import '../pwa.mjs';
 
 const deliveryLabels = {
   no_consent: 'לא ניתנה הסכמה לשליחה בוואטסאפ.',
@@ -24,7 +25,8 @@ function deliveryPanel(contract) {
     <h2>החוזה נחתם בהצלחה</h2>
     <p id="signing-feedback" role="status" aria-live="polite">שני הצדדים חתמו וה־PDF החתום זמין.</p>
     <div class="actions">
-      <a class="primary" href="${pdf}">הורדת החוזה החתום כ־PDF</a>
+      <button class="primary" id="share-signed" type="button" hidden>הכנת PDF לשיתוף</button>
+      <a class="quiet" href="${pdf}">הורדת החוזה החתום כ־PDF</a>
       ${contract.signedWhatsAppUrl ? `<a class="quiet" href="${escape(contract.signedWhatsAppUrl)}" target="_blank" rel="noopener noreferrer">פתיחת הודעה בוואטסאפ</a>`
         : '<p class="muted">מספר הטלפון בחוזה אינו תקין לפתיחת וואטסאפ.</p>'}
     </div>
@@ -34,6 +36,50 @@ function deliveryPanel(contract) {
       ${retry ? '<button class="quiet" type="button" data-action="whatsapp-retry">ניסיון שליחה חוזר</button>' : ''}
       <button class="quiet" type="button" id="refresh-delivery">עדכון סטטוס</button>` : ''}
     <p class="error" id="signing-error" role="alert"></p></section>`;
+}
+
+function connectShare(id) {
+  const button = app.querySelector('#share-signed');
+  if (!button || !navigator.share || !navigator.canShare) return;
+  const filename = 'DJ-TAMANO-signed-contract.pdf';
+  if (!navigator.canShare({ files: [new File(['%PDF-'], filename, { type: 'application/pdf' })] })) return;
+  button.hidden = false;
+  const feedback = app.querySelector('#signing-feedback');
+  const failure = app.querySelector('#signing-error');
+  let file;
+  const reset = () => {
+    file = undefined;
+    button.textContent = 'הכנת PDF לשיתוף';
+  };
+  window.addEventListener('pagehide', reset, { once: true });
+  button.onclick = async () => {
+    failure.textContent = '';
+    button.disabled = true;
+    try {
+      if (!file) {
+        const pdf = await repository.downloadPdf(id);
+        if (pdf.type !== 'application/pdf' || !pdf.size) throw new Error('השרת לא החזיר PDF תקין.');
+        file = new File([pdf], filename, { type: 'application/pdf' });
+        if (!navigator.canShare({ files: [file] })) {
+          reset();
+          throw new Error('המכשיר אינו יכול לשתף את הקובץ הזה. אפשר להוריד אותו ולצרף ידנית.');
+        }
+        button.textContent = 'פתיחת תפריט שיתוף';
+        feedback.textContent = 'ה־PDF מוכן. פתחו את תפריט השיתוף ובחרו בוואטסאפ.';
+        return;
+      }
+      await navigator.share({ files: [file], title: 'החוזה החתום · DJ TAMANO' });
+      feedback.textContent = 'הקובץ הועבר לתפריט השיתוף.';
+      reset();
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        failure.textContent = 'השיתוף לא הושלם. אפשר להוריד את ה־PDF ולצרף אותו ידנית בוואטסאפ.';
+        reset();
+      }
+    } finally {
+      button.disabled = false;
+    }
+  };
 }
 
 function signingPanel(contract) {
@@ -136,6 +182,7 @@ async function render() {
     ${contract.signedAt ? ' · חתימת הספק: ' + displayDate(contract.signedAt) : ''}</p>
     </article>${signingPanel(contract)}</div>`;
   connectSigning(id);
+  connectShare(id);
   const download = app.querySelector('#download');
   const print = app.querySelector('#print');
   print.onclick = async () => {

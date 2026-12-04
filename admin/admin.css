@@ -1,12 +1,12 @@
 :root {
   color-scheme: dark;
-  --surface: #19191c;
-  --canvas: #101012;
-  --line: #303036;
-  --text: #f7f5f6;
-  --muted: #b0acb5;
-  --accent: #ff7e87;
-  --button: #bd3445;
+  --surface: #151516;
+  --canvas: #0b0b0c;
+  --line: #2b2b2e;
+  --text: #fafafa;
+  --muted: #b5b5b8;
+  --accent: #ff8790;
+  --button: #b82437;
   font: 16px/1.55 Arial, sans-serif;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -113,12 +113,55 @@ canvas { touch-action: none; border: 1px solid #aaa; cursor: crosshair; }
 .check input { min-height: 0; width: 1.1rem; height: 1.1rem; accent-color: var(--button); }
 .sample-signature { font-style: italic; }
 @media (max-width: 1100px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+[hidden] { display: none !important; }
+.brand-mark { object-fit: contain; background: #0b0b0c; }
+.sidebar nav a[aria-current], .mobile-nav a[aria-current] { color: #fff; background: #391a20; }
+.install-help { margin: .8rem 0; color: var(--muted); font-size: .875rem; }
+.mobile-nav { display: none; }
+.alert-grid, .archive-controls { display: grid; gap: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.alert-grid > div { border-inline-start: 2px solid var(--button); padding-inline-start: .85rem; }
+.alert-grid h3 { font-size: .95rem; margin: 0 0 .55rem; }
+.alert-grid ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; }
+.alert-grid li a { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.archive-controls { grid-template-columns: 2fr 1fr 1fr; margin-block-end: 1rem; }
+.calendar-controls { margin-block-end: 1rem; }
+[data-calendar-mode][aria-pressed="true"] { background: #391a20; border-color: #a43948; }
+.calendar .day { min-width: 0; }
+.calendar .day time { font-weight: 700; }
+.calendar-week .day { min-height: 126px; }
 @media (max-width: 760px) {
   .shell { display: block; }
-  .sidebar { position: static; height: auto; padding: .8rem 1rem; gap: .7rem; border-inline-end: 0; border-bottom: 1px solid var(--line); }
-  .sidebar nav { grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); }
-  .logout { align-self: start; }
+  .sidebar { position: static; height: auto; padding: max(.8rem, env(safe-area-inset-top)) 1rem .8rem; gap: .7rem;
+    border-inline-end: 0; border-bottom: 1px solid var(--line); flex-direction: row; align-items: center; justify-content: space-between; }
+  .sidebar nav { display: none; }
+  .logout { margin: 0; flex-shrink: 0; }
+  .workspace { padding-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }
+  .topbar { min-height: 54px; }
+  .mobile-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; position: fixed;
+    z-index: 3; inset: auto 0 0; min-height: 60px; padding: .3rem max(.45rem, env(safe-area-inset-right))
+    calc(.3rem + env(safe-area-inset-bottom)) max(.45rem, env(safe-area-inset-left)); background: #121213;
+    border-top: 1px solid var(--line); }
+  .mobile-nav > a, .mobile-nav summary { display: flex; align-items: center; justify-content: center; flex-direction: column;
+    min-height: 50px; gap: .1rem; color: var(--muted); text-decoration: none; border-radius: 9px; font-size: .78rem; }
+  .mobile-nav i { font-style: normal; font-size: 1.1rem; line-height: 1.1; color: var(--accent); }
+  .mobile-nav details { position: relative; }
+  .mobile-nav summary { cursor: pointer; list-style: none; }
+  .mobile-nav summary::-webkit-details-marker { display: none; }
+  .mobile-nav .current summary, .mobile-nav details[open] summary { background: #391a20; color: #fff; }
+  .mobile-nav details > div { position: absolute; inset: auto auto calc(100% + .65rem) 0; min-width: 145px; padding: .35rem;
+    box-shadow: 0 10px 30px #0008; }
+  .mobile-nav details a { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding-inline: .6rem;
+    border-radius: 8px; color: var(--text); text-decoration: none; }
+  .alert-grid { grid-template-columns: 1fr; }
   .day { min-height: 55px; padding: .2rem; }
+  .calendar-week .day { min-height: 85px; }
+  .calendar .day a { padding-inline: .15rem; }
+  .calendar .day a span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sign-layout { padding-block-end: env(safe-area-inset-bottom); }
+}
+@media (max-width: 480px) {
+  .archive-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .archive-controls label:first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 480px) {
   .form-grid { grid-template-columns: 1fr; }

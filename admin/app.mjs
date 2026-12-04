@@ -1,6 +1,7 @@
 import { auth, repository, dateKey, kinds, statuses } from './runtime.mjs';
 import { app, brand, escape, money, displayDate, contractDetails } from './ui.mjs';
 import { signingStatus, signingLabel } from './sign/status.mjs';
+import { connectInstall, installHelp } from './pwa.mjs';
 
 const pages = {
   dashboard: ['סקירה כללית', '⌂'], customers: ['לקוחות', '♙'], events: ['אירועים', '◇'],
@@ -10,9 +11,12 @@ const pages = {
 let data;
 let editing;
 let renderVersion = 0;
-let month = new Date();
-month.setDate(1);
-const today = dateKey();
+let calendarDate = new Date();
+let calendarMode = 'month';
+let today = dateKey();
+const archive = { query: '', kind: '', balance: '' };
+const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+const shortDate = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'short', year: 'numeric' });
 
 function table(headers, rows) {
   if (!rows.length) return '<p class="empty">אין רשומות להצגה.</p>';
@@ -39,6 +43,29 @@ function eventTable(events, editable = false) {
       ...(editable ? [editButton(event.id)] : [])]));
 }
 
+function alerts() {
+  const now = new Date(today + 'T12:00:00');
+  const until = dateKey(addDays(now, 6));
+  const since = dateKey(addDays(now, -6));
+  const pending = data.contracts.filter(item => signingStatus(item) === 'awaiting_supplier');
+  const signed = data.contracts.filter(item => item.signedAt && item.signedAt.slice(0, 10) >= since)
+    .sort((a, b) => b.signedAt.localeCompare(a.signedAt));
+  const soon = sortedEvents().filter(event => event.date >= today && event.date <= until &&
+    statuses.slice(0, 2).includes(event.status));
+  const groups = [
+    ['ממתינים לחתימתך', pending, item => signedLink(item, escape(item.names) + ' · חתימת ספק')],
+    ['נחתמו בשבעת הימים האחרונים', signed, item => signedLink(item, escape(item.names) + ' · ' + displayDate(item.signedAt))],
+    ['אירועים בשבעת הימים הקרובים', soon, item =>
+      `<a href="#events/${encodeURIComponent(item.id)}">${escape(nameOf(item.customerId))} · ${displayDate(item.date)} · <bdi>${escape(item.start)}</bdi></a>`],
+  ];
+  const active = groups.filter(([, items]) => items.length);
+  return `<section class="panel section alerts" aria-labelledby="alerts-title">
+    <div class="section-head"><h2 id="alerts-title">התראות</h2></div>
+    ${active.length ? `<div class="alert-grid">${active.map(([label, items, link]) => `<div><h3>${label} <bdi>(${items.length})</bdi></h3>
+      <ul>${items.slice(0, 5).map(item => `<li>${link(item)}</li>`).join('')}</ul></div>`).join('')}</div>`
+    : '<p class="empty">אין חתימות או אירועים קרובים שדורשים תשומת לב.</p>'}</section>`;
+}
+
 function dashboard() {
   const upcoming = sortedEvents().filter(event => event.date >= today && statuses.slice(0, 2).includes(event.status));
   const stats = [
@@ -50,26 +77,39 @@ function dashboard() {
   return `<div class="stats">${stats.map(([label, value, note, icon]) => `
     <article class="panel stat"><div><span>${label}</span><i aria-hidden="true">${icon}</i></div>
       <strong><bdi>${value}</bdi></strong><small>${note}</small></article>`).join('')}</div>
-    <section class="panel section"><div class="section-head"><h2>אירועים קרובים</h2><a href="#calendar">ליומן האירועים</a></div>
+    ${alerts()}<section class="panel section"><div class="section-head"><h2>אירועים קרובים</h2><a href="#calendar">ליומן האירועים</a></div>
     ${eventTable(upcoming)}</section>`;
 }
 
 function calendar() {
-  const monthDay = dateKey(month).slice(0, 7);
-  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const cells = Array(month.getDay()).fill('<div class="blank" aria-hidden="true"></div>');
-  const events = sortedEvents().filter(event => event.date.startsWith(monthDay));
-  for (let day = 1; day <= days; day++) {
-    const date = monthDay + '-' + String(day).padStart(2, '0');
-    cells.push(`<div class="day ${date === today ? 'today' : ''}"><b>${day}</b>${events.filter(event => event.date === date)
-      .map(event => `<a href="#events/${encodeURIComponent(event.id)}" title="${escape(nameOf(event.customerId))}"><bdi>${escape(event.start)}</bdi> ${escape(event.kind)}</a>`).join('')}</div>`);
+  const weekly = calendarMode === 'week';
+  const first = weekly ? addDays(calendarDate, -calendarDate.getDay()) :
+    new Date(calendarDate.getFullYear(), calendarDate.getMonth(), 1);
+  const last = weekly ? addDays(first, 6) : new Date(first.getFullYear(), first.getMonth() + 1, 0);
+  const events = sortedEvents().filter(event => event.date >= dateKey(first) && event.date <= dateKey(last));
+  const byDay = new Map();
+  for (const event of events) {
+    if (!byDay.has(event.date)) byDay.set(event.date, []);
+    byDay.get(event.date).push(event);
   }
+  const cells = Array(weekly ? 0 : first.getDay()).fill('<div class="blank" aria-hidden="true"></div>');
+  for (let day = first; day <= last; day = addDays(day, 1)) {
+    const key = dateKey(day);
+    cells.push(`<div class="day ${key === today ? 'today' : ''}"><time datetime="${key}">${day.getDate()}</time>
+      ${(byDay.get(key) || []).map(event => `<a href="#events/${encodeURIComponent(event.id)}" title="${escape(nameOf(event.customerId))}">
+        <bdi>${escape(event.start)}</bdi><span> ${escape(event.kind)}</span></a>`).join('')}</div>`);
+  }
+  const title = weekly ? shortDate.formatRange(first, last) :
+    new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(first);
   return `<section class="panel section"><div class="section-head">
-    <h2>${new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(month)}</h2>
-    <div class="actions"><button class="quiet" data-month="-1">חודש קודם</button>
-    <button class="quiet" data-month="0">היום</button><button class="quiet" data-month="1">חודש הבא</button></div></div>
-    <div class="calendar">${['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'].map(day => `<div class="weekday">${day}</div>`).join('')}${cells.join('')}</div>
-    <h2 class="month-list">אירועי החודש</h2>${eventTable(events)}</section>`;
+    <h2>${title}</h2><div class="actions" role="group" aria-label="תצוגת יומן">
+      <button class="quiet" data-calendar-mode="month" aria-pressed="${!weekly}">חודש</button>
+      <button class="quiet" data-calendar-mode="week" aria-pressed="${weekly}">שבוע</button></div></div>
+    <div class="actions calendar-controls"><button class="quiet" data-calendar-offset="-1">${weekly ? 'שבוע קודם' : 'חודש קודם'}</button>
+    <button class="quiet" data-calendar-offset="0">היום</button>
+    <button class="quiet" data-calendar-offset="1">${weekly ? 'שבוע הבא' : 'חודש הבא'}</button></div>
+    <div class="calendar ${weekly ? 'calendar-week' : ''}">${['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'].map(day => `<div class="weekday">${day}</div>`).join('')}${cells.join('')}</div>
+    <h2 class="month-list">${weekly ? 'אירועי השבוע' : 'אירועי החודש'}</h2>${eventTable(events)}</section>`;
 }
 
 const field = (label, name, value = '', type = 'text', options = '') =>
@@ -125,21 +165,48 @@ function editor(page) {
     <p class="wide error" role="alert"></p></form></section>`;
 }
 
+function normalizeSearch(value) {
+  return String(value || '').normalize('NFKC').toLocaleLowerCase('he').trim();
+}
+
+function archiveTable() {
+  const query = normalizeSearch(archive.query);
+  const contracts = data.contracts.filter(contract => contract.signedAt &&
+    (!archive.kind || contract.kind === archive.kind) &&
+    (!archive.balance || (balanceFor(contract).outstanding > 0) === (archive.balance === 'open')) &&
+    (!query || [contract.names, contract.number, contract.venue, contract.phone, contract.email]
+      .some(value => normalizeSearch(value).includes(query))))
+    .sort((a, b) => b.signedAt.localeCompare(a.signedAt));
+  return `<p class="muted" role="status">${contracts.length} חוזים</p>${table(
+    ['לקוחות', 'אירוע', 'מחיר כולל', 'יתרה לתשלום', 'חתימת לקוח', 'חתימת ספק', 'פעולות'],
+    contracts.map(contract => [escape(contract.names), displayDate(contract.date), money(contract.total),
+      money(balanceFor(contract).outstanding), displayDate(contract.customerSignedAt), displayDate(contract.signedAt),
+      signedLink(contract, 'צפייה וייצוא')]))}`;
+}
+
+function archivePanel() {
+  return `<section class="panel section"><div class="archive-controls">
+    <label>חיפוש חוזה<input id="archive-search" type="search" autocomplete="off" value="${escape(archive.query)}"
+      placeholder="שם, מספר חוזה או מקום"></label>
+    <label>סוג אירוע<select id="archive-kind"><option value="">כל הסוגים</option>
+      ${kinds.map(kind => `<option ${archive.kind === kind ? 'selected' : ''}>${escape(kind)}</option>`).join('')}</select></label>
+    <label>יתרה<select id="archive-balance"><option value="">כל החוזים</option>
+      <option value="open" ${archive.balance === 'open' ? 'selected' : ''}>יתרה פתוחה</option>
+      <option value="paid" ${archive.balance === 'paid' ? 'selected' : ''}>שולם במלואו</option></select></label>
+    </div><div id="archive-results">${archiveTable()}</div></section>`;
+}
+
 function records(page) {
   if (page === 'customers') return table(['לקוחות', 'טלפון', 'דוא״ל', 'פעולות'], data.customers.map(item =>
     [escape(item.names), `<bdi>${escape(item.phone)}</bdi>`, `<bdi>${escape(item.email)}</bdi>`, editButton(item.id)]));
   if (page === 'events') return eventTable(sortedEvents(), true);
-  if (page === 'contracts' || page === 'archive') {
-    const archived = page === 'archive';
-    return table(['לקוחות', 'אירוע', 'מחיר כולל', 'יתרה לתשלום',
-      ...(archived ? ['חתימת לקוח', 'חתימת ספק'] : ['סטטוס']), 'פעולות'],
-      data.contracts.filter(contract => Boolean(contract.signedAt) === archived).map(contract => [
+  if (page === 'contracts') {
+    return table(['לקוחות', 'אירוע', 'מחיר כולל', 'יתרה לתשלום', 'סטטוס', 'פעולות'],
+      data.contracts.filter(contract => !contract.signedAt).map(contract => [
         escape(contract.names), displayDate(contract.date), money(contract.total),
-        money(balanceFor(contract).outstanding), ...(archived
-          ? [displayDate(contract.customerSignedAt), displayDate(contract.signedAt)]
-          : [`<span class="status">${signingLabel(contract)}</span>`]),
-        archived ? signedLink(contract, 'צפייה וייצוא') : (['cancelled', 'awaiting_supplier'].includes(signingStatus(contract))
-          ? '' : editButton(contract.id) + ' ') + signedLink(contract, 'תצוגה וחתימה'),
+        money(balanceFor(contract).outstanding), `<span class="status">${signingLabel(contract)}</span>`,
+        (['cancelled', 'awaiting_supplier'].includes(signingStatus(contract)) ? '' : editButton(contract.id) + ' ') +
+          signedLink(contract, 'תצוגה וחתימה'),
       ]));
   }
   return `<h2>יתרות ומקדמות לפי חוזה</h2>${table(['לקוחות', 'תאריך אירוע', 'מקדמה מוסכמת', 'מקדמה שהתקבלה', 'סך שהתקבל', 'יתרה לתשלום'],
@@ -257,17 +324,30 @@ async function render(message = '') {
   }
   if (version !== renderVersion) return;
   data = snapshot;
+  today = dateKey();
   if (page === 'events' && id && data.events.some(event => event.id === id)) editing = id;
   const create = { customers: 'לקוח חדש', events: 'אירוע חדש', contracts: 'חוזה חדש', payments: 'רישום תשלום' }[page];
   const action = create ? `<button class="primary" data-new>＋ ${create}</button>` : '';
   const content = page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
-    editor(page) + `<section class="panel section">${records(page)}</section>`;
+    page === 'archive' ? archivePanel() : editor(page) + `<section class="panel section">${records(page)}</section>`;
+  const navLink = (key, label, icon) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i><span>${label}</span></a>`;
+  const mobile = [['dashboard', 'בית'], ['calendar', 'יומן'], ['customers', 'לקוחות'], ['contracts', 'חוזים']];
+  const more = ['events', 'archive', 'payments'];
   app.innerHTML = `<div class="shell"><aside class="sidebar">${brand}<nav aria-label="ניווט ניהול">
-    ${Object.entries(pages).map(([key, [label, icon]]) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i>${label}</a>`).join('')}
+    ${Object.entries(pages).map(([key, [label, icon]]) => navLink(key, label, icon)).join('')}
     </nav><button class="quiet logout" id="logout">יציאה</button></aside>
-    <div class="workspace"><div class="topbar"><span>מערכת ניהול פרטית</span></div>
+    <nav class="mobile-nav" aria-label="ניווט מהיר">
+      ${mobile.map(([key, label]) => navLink(key, label, pages[key][1])).join('')}
+      <details ${more.includes(page) ? 'class="current"' : ''}><summary><i aria-hidden="true">⋯</i>עוד</summary>
+        <div class="panel">${more.map(key => navLink(key, ...pages[key])).join('')}</div></details></nav>
+    <div class="workspace"><div class="topbar"><span>מערכת ניהול פרטית</span>
+      <button class="quiet" type="button" data-install aria-expanded="false" hidden>התקנה במכשיר</button></div>${installHelp}
     <header class="page-head"><div><h1>${pages[page][0]}</h1>${page === 'dashboard' ? '<p>תמונת מצב של האירועים, החוזים והתשלומים.</p>' : ''}</div>${action}</header>
     ${message ? `<p class="notice" role="status">${escape(message)}</p>` : ''}${content}</div></div>`;
+  connectInstall(app);
+  app.querySelectorAll('.mobile-nav details a').forEach(link => {
+    link.addEventListener('click', () => { link.closest('details').open = false; });
+  });
   app.querySelector('#logout').onclick = async () => {
     ++renderVersion;
     data = null;
@@ -283,14 +363,29 @@ async function render(message = '') {
       app.querySelector('#editor input, #editor select')?.focus();
     };
   });
-  app.querySelectorAll('[data-month]').forEach(button => {
+  app.querySelectorAll('[data-calendar-offset], [data-calendar-mode]').forEach(button => {
     button.onclick = () => {
-      const offset = Number(button.dataset.month);
-      if (offset) month.setMonth(month.getMonth() + offset);
-      else month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-      return render();
+      if (button.dataset.calendarMode) calendarMode = button.dataset.calendarMode;
+      else {
+        const offset = Number(button.dataset.calendarOffset);
+        calendarDate = !offset ? new Date() : calendarMode === 'week' ? addDays(calendarDate, offset * 7) :
+          new Date(calendarDate.getFullYear(), calendarDate.getMonth() + offset, 1);
+      }
+      return render().catch(showFailure);
     };
   });
+  if (page === 'archive') {
+    const search = app.querySelector('#archive-search');
+    const kind = app.querySelector('#archive-kind');
+    const balance = app.querySelector('#archive-balance');
+    const filter = () => {
+      Object.assign(archive, { query: search.value, kind: kind.value, balance: balance.value });
+      app.querySelector('#archive-results').innerHTML = archiveTable();
+    };
+    search.addEventListener('input', filter);
+    kind.addEventListener('change', filter);
+    balance.addEventListener('change', filter);
+  }
   connectForm(page);
 }
 function showFailure(error) {
@@ -299,5 +394,30 @@ function showFailure(error) {
     <p role="alert">${escape(error.message)}</p><button class="quiet" id="retry">ניסיון נוסף</button></section>`;
   app.querySelector('#retry').onclick = () => { location.reload(); };
 }
-window.addEventListener('hashchange', () => { editing = null; void render().catch(showFailure); });
+let checkingAlerts = false;
+async function refreshAlerts() {
+  const section = app.querySelector('.alerts');
+  if (checkingAlerts || !section || document.hidden || !data) return;
+  checkingAlerts = true;
+  try {
+    const snapshot = await repository.snapshot();
+    if (!section.isConnected || !data || section.contains(document.activeElement)) return;
+    const focusedHtml = alerts();
+    data = snapshot;
+    today = dateKey();
+    const currentHtml = alerts();
+    if (currentHtml !== focusedHtml) section.outerHTML = currentHtml;
+  } catch {
+    // Keep the current dashboard visible during temporary connection failures.
+  } finally {
+    checkingAlerts = false;
+  }
+}
+document.addEventListener('visibilitychange', refreshAlerts);
+setInterval(refreshAlerts, 60000);
+window.addEventListener('hashchange', () => {
+  editing = null;
+  window.scrollTo(0, 0);
+  void render().catch(showFailure);
+});
 render().catch(showFailure);

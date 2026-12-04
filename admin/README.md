@@ -226,3 +226,27 @@ while it is valid to download the signed PDF from the completion screen. Keep
 `TAMANO_SIGNING_MODE=manual` to enable the existing signing flow. No email variables
 or new Supabase migration are required for manual sharing.
 
+### Install the private management app
+
+Open the CRM on its HTTPS Render domain.
+
+- **iPhone:** In Safari, choose Share, Add to Home Screen, and Open as Web App
+  when offered. Open the DJ TAMANO icon and sign in.
+- **Android:** In Chrome, open the browser menu and choose Install App.
+- **Desktop:** In Chrome or Edge, use the install icon or the browser's app menu.
+  In recent Safari on macOS, use File → Add to Dock.
+
+The installed app uses the same server-side manager sign-in and Supabase data.
+There is no public registration route. Keep public signup and anonymous sign-in
+disabled in Supabase Auth and maintain the administrator allowlist. The Service
+Worker handles manager navigations online and shows a generic offline notice.
+It never puts pages, customer data, signatures or PDFs into Cache Storage.
+The public personal signing links remain outside the PWA scope.
+
+The dashboard displays in-app alerts for contracts awaiting supplier signature,
+recently signed contracts and events in the next seven days. It refreshes alerts
+while open. On a signed contract, prepare the PDF and open the system share sheet;
+choose WhatsApp if installed and available. On browsers without PDF file sharing,
+download the PDF and attach it to the prefilled WhatsApp message manually.
+No new Render service, environment variable or Supabase migration is required.
+

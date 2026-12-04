@@ -8,7 +8,7 @@ export const money = amount => new Intl.NumberFormat('he-IL', {
 export const displayDate = date => date ? new Intl.DateTimeFormat('he-IL', {
   dateStyle: 'medium',
 }).format(new Date(date.length === 10 ? date + 'T12:00:00' : date)) : '—';
-export const brand = '<div class="brand"><span class="brand-mark" aria-hidden="true">T</span><div><b dir="ltr">DJ TAMANO</b><small>ניהול אירועים וחוזים</small></div></div>';
+export const brand = '<div class="brand"><img class="brand-mark" src="/admin/icon-192.png" alt="" width="44" height="44"><div><b dir="ltr">DJ TAMANO</b><small>ניהול אירועים וחוזים</small></div></div>';
 
 export function contractDetails(contract) {
   const details = [

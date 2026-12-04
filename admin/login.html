@@ -10,7 +10,7 @@
 </head>
 <body>
   <main class="login panel">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">T</span><div><b dir="ltr">DJ TAMANO</b><small>ניהול אירועים וחוזים</small></div></div>
+    <div class="brand"><img class="brand-mark" src="/admin/icon-192.png" alt="" width="44" height="44"><div><b dir="ltr">DJ TAMANO</b><small>ניהול אירועים וחוזים</small></div></div>
     <h1>כניסה לאזור הניהול</h1>
     <form id="login" method="post" action="/admin/api/login">
       <label>דוא״ל<input name="email" type="email" dir="ltr" autocomplete="username" maxlength="254" required></label>
@@ -18,6 +18,7 @@
       <button class="primary" type="submit">כניסה</button>
     </form>
     <p class="error" role="alert"></p>
+    <button class="quiet" data-install type="button" aria-expanded="false" hidden>התקנה במכשיר</button>
     <noscript>יש להפעיל JavaScript כדי להתחבר.</noscript>
   </main>
 </body>
