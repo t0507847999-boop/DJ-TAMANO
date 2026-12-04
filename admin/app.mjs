@@ -1,0 +1,303 @@
+import { auth, repository, dateKey, kinds, statuses } from './runtime.mjs';
+import { app, brand, escape, money, displayDate, contractDetails } from './ui.mjs';
+import { signingStatus, signingLabel } from './sign/status.mjs';
+
+const pages = {
+  dashboard: ['סקירה כללית', '⌂'], customers: ['לקוחות', '♙'], events: ['אירועים', '◇'],
+  calendar: ['יומן אירועים', '▦'], contracts: ['חוזים', '▤'],
+  archive: ['ארכיון חתומים', '✓'], payments: ['תשלומים', '₪'],
+};
+let data;
+let editing;
+let renderVersion = 0;
+let month = new Date();
+month.setDate(1);
+const today = dateKey();
+
+function table(headers, rows) {
+  if (!rows.length) return '<p class="empty">אין רשומות להצגה.</p>';
+  return `<div class="scroll-table" tabindex="0" role="region" aria-label="טבלת נתונים"><table><thead><tr>${headers.map(label =>
+    `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(row =>
+    '<tr>' + row.map(cell => `<td>${cell}</td>`).join('') + '</tr>').join('')}</tbody></table></div>`;
+}
+const editButton = id => `<button class="quiet" data-edit="${escape(id)}">עריכה</button>`;
+const signedLink = (contract, label) => `<a class="quiet" href="sign/?contract=${encodeURIComponent(contract.id)}">${label}</a>`;
+const status = value => `<span class="status s${statuses.indexOf(value)}">${escape(value)}</span>`;
+const nameOf = id => data.customers.find(customer => customer.id === id)?.names || '—';
+const sortedEvents = () => [...data.events].sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+
+function balanceFor(contract) {
+  const balance = data.balances.get(contract.id);
+  if (!balance) throw new Error('נתוני היתרה השתנו בזמן הטעינה. יש לטעון שוב.');
+  return balance;
+}
+
+function eventTable(events, editable = false) {
+  return table(['לקוחות', 'תאריך', 'סוג אירוע', 'מקום', 'שעות', 'סטטוס', ...(editable ? ['פעולות'] : [])],
+    events.map(event => [escape(nameOf(event.customerId)), displayDate(event.date), escape(event.kind),
+      escape(event.venue), `<bdi>${escape(event.start)}</bdi>${event.end ? `–<bdi>${escape(event.end)}</bdi>` : ' · ללא הגבלת שעת סיום'}`, status(event.status),
+      ...(editable ? [editButton(event.id)] : [])]));
+}
+
+function dashboard() {
+  const upcoming = sortedEvents().filter(event => event.date >= today && statuses.slice(0, 2).includes(event.status));
+  const stats = [
+    ['אירועים קרובים', upcoming.length, 'מהיום ואילך', '◇'],
+    ['לקוחות', data.customers.length, 'במאגר הלקוחות', '♙'],
+    ['חוזים חתומים', data.contracts.filter(contract => contract.signedAt).length, 'בארכיון', '✓'],
+    ['יתרה פתוחה', money(data.contracts.reduce((sum, contract) => sum + balanceFor(contract).outstanding, 0)), 'בכל החוזים', '₪'],
+  ];
+  return `<div class="stats">${stats.map(([label, value, note, icon]) => `
+    <article class="panel stat"><div><span>${label}</span><i aria-hidden="true">${icon}</i></div>
+      <strong><bdi>${value}</bdi></strong><small>${note}</small></article>`).join('')}</div>
+    <section class="panel section"><div class="section-head"><h2>אירועים קרובים</h2><a href="#calendar">ליומן האירועים</a></div>
+    ${eventTable(upcoming)}</section>`;
+}
+
+function calendar() {
+  const monthDay = dateKey(month).slice(0, 7);
+  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cells = Array(month.getDay()).fill('<div class="blank" aria-hidden="true"></div>');
+  const events = sortedEvents().filter(event => event.date.startsWith(monthDay));
+  for (let day = 1; day <= days; day++) {
+    const date = monthDay + '-' + String(day).padStart(2, '0');
+    cells.push(`<div class="day ${date === today ? 'today' : ''}"><b>${day}</b>${events.filter(event => event.date === date)
+      .map(event => `<a href="#events/${encodeURIComponent(event.id)}" title="${escape(nameOf(event.customerId))}"><bdi>${escape(event.start)}</bdi> ${escape(event.kind)}</a>`).join('')}</div>`);
+  }
+  return `<section class="panel section"><div class="section-head">
+    <h2>${new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(month)}</h2>
+    <div class="actions"><button class="quiet" data-month="-1">חודש קודם</button>
+    <button class="quiet" data-month="0">היום</button><button class="quiet" data-month="1">חודש הבא</button></div></div>
+    <div class="calendar">${['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'].map(day => `<div class="weekday">${day}</div>`).join('')}${cells.join('')}</div>
+    <h2 class="month-list">אירועי החודש</h2>${eventTable(events)}</section>`;
+}
+
+const field = (label, name, value = '', type = 'text', options = '') =>
+  `<label>${label}<input name="${name}" type="${type}" value="${escape(value)}" required ${options}></label>`;
+const select = (label, name, options, value) =>
+  `<label>${label}<select name="${name}" required><option value="">בחירה</option>${options.map(([id, text]) =>
+    `<option value="${escape(id)}" ${id === value ? 'selected' : ''}>${escape(text)}</option>`).join('')}</select></label>`;
+const choices = values => values.map(value => [value, value]);
+const textarea = (label, name, value, required = '') =>
+  `<label class="wide">${label}<textarea name="${name}" rows="4" ${required}>${escape(value)}</textarea></label>`;
+const price = (label, name, value, min) => field(label, name, value == null ? '' : value / 100, 'number',
+  `min="${min}" max="10000000" step="0.01"`);
+const contactFields = item => field('שמות הלקוחות', 'names', item.names) +
+  field('מספר טלפון', 'phone', item.phone, 'tel', 'dir="ltr"') +
+  field('כתובת דוא״ל', 'email', item.email, 'email', 'dir="ltr"');
+const eventFields = (item, contract = false) => select('סוג האירוע', 'kind', choices(kinds), item.kind) +
+  field('תאריך האירוע', 'date', item.date, 'date') + field('מקום האירוע', 'venue', item.venue) +
+  field('שעת התחלה', 'start', item.start, 'time') +
+  (contract ? '<label>שעת סיום<output>ללא הגבלת שעת סיום</output><small>לפי תנאי התבנית הרשמית. שעת הסיום ביומן האירועים נשמרת בנפרד.</small></label>' :
+  `<div class="end-time"><label>שעת סיום <input name="end" type="time" value="${escape(item.end)}"
+    ${item.end === null ? 'disabled' : ''}></label>
+    <label class="check"><input name="unlimitedEnd" type="checkbox" ${item.end === null ? 'checked' : ''}>
+    ללא הגבלת שעת סיום</label></div>`);
+
+function editor(page) {
+  if (!editing) return '';
+  const item = data[page].find(record => record.id === editing) || {};
+  if (page === 'contracts' && item.signedAt) return '';
+  let fields;
+  if (page === 'customers') fields = contactFields(item);
+  if (page === 'events') fields = select('לקוחות', 'customerId', data.customers.map(c => [c.id, c.names]), item.customerId) +
+    eventFields(item) + select('סטטוס', 'status', choices(statuses), item.status || statuses[0]);
+  if (page === 'contracts') fields = select('אירוע מקושר', 'eventId', sortedEvents().map(event =>
+    [event.id, nameOf(event.customerId) + ' · ' + displayDate(event.date)]),
+    item.eventId || (data.events.length === 1 ? data.events[0].id : '')) + contactFields(item) +
+    eventFields(item, true) + price('מחיר כולל (₪)', 'total', item.total, '0.01') + price('מקדמה (₪)', 'deposit', item.deposit ?? 0, 0) +
+    '<label>יתרה לאחר מקדמה<output name="remaining">—</output></label>' +
+    `<details class="wide legal-preview"><summary>תנאי החוזה · גרסה ${escape(data.template.version)}</summary>
+    <p><a href="/admin/api/templates/wedding">הורדת ה־PDF המקורי</a></p>
+    <p class="prewrap">${escape(data.template.terms)}</p></details>` +
+    textarea('הערות ותנאים מיוחדים', 'notes', item.notes, 'maxlength="12000"') +
+    '<dialog id="contract-preview" class="panel" aria-labelledby="preview-title"><h2 id="preview-title">תצוגה מקדימה של החוזה</h2><div data-preview-content></div><button type="button" class="quiet" data-close-preview>סגירה</button></dialog>';
+  if (page === 'payments') fields = select('חוזה', 'contractId', data.contracts.map(contract =>
+    [contract.id, contract.names + ' · ' + displayDate(contract.date)])) +
+    select('סוג תשלום', 'type', [['deposit', 'מקדמה'], ['balance', 'תשלום יתרה']], 'deposit') +
+    price('סכום (₪)', 'amount', null, '0.01') + field('תאריך קבלה', 'date', today, 'date');
+  if (!fields) return '';
+  return `<section class="panel section editor"><h2>${item.id ? 'עריכת רשומה' : 'רשומה חדשה'}</h2>
+    <form id="editor" class="form-grid">${fields}
+    <div class="wide actions"><button class="primary" type="submit">${page === 'contracts' ? 'שמירת חוזה' : 'שמירה'}</button>
+    ${page === 'contracts' ? '<button type="button" class="quiet" data-preview>תצוגה מקדימה של החוזה</button>' : ''}
+    <button type="button" class="quiet" data-cancel>ביטול</button></div>
+    <p class="wide error" role="alert"></p></form></section>`;
+}
+
+function records(page) {
+  if (page === 'customers') return table(['לקוחות', 'טלפון', 'דוא״ל', 'פעולות'], data.customers.map(item =>
+    [escape(item.names), `<bdi>${escape(item.phone)}</bdi>`, `<bdi>${escape(item.email)}</bdi>`, editButton(item.id)]));
+  if (page === 'events') return eventTable(sortedEvents(), true);
+  if (page === 'contracts' || page === 'archive') {
+    const archived = page === 'archive';
+    return table(['לקוחות', 'אירוע', 'מחיר כולל', 'יתרה לתשלום',
+      ...(archived ? ['חתימת לקוח', 'חתימת ספק'] : ['סטטוס']), 'פעולות'],
+      data.contracts.filter(contract => Boolean(contract.signedAt) === archived).map(contract => [
+        escape(contract.names), displayDate(contract.date), money(contract.total),
+        money(balanceFor(contract).outstanding), ...(archived
+          ? [displayDate(contract.customerSignedAt), displayDate(contract.signedAt)]
+          : [`<span class="status">${signingLabel(contract)}</span>`]),
+        archived ? signedLink(contract, 'צפייה וייצוא') : (['cancelled', 'awaiting_supplier'].includes(signingStatus(contract))
+          ? '' : editButton(contract.id) + ' ') + signedLink(contract, 'תצוגה וחתימה'),
+      ]));
+  }
+  return `<h2>יתרות ומקדמות לפי חוזה</h2>${table(['לקוחות', 'תאריך אירוע', 'מקדמה מוסכמת', 'מקדמה שהתקבלה', 'סך שהתקבל', 'יתרה לתשלום'],
+    data.contracts.map(contract => {
+      const balance = balanceFor(contract);
+      return [escape(contract.names), displayDate(contract.date), money(balance.agreedDeposit),
+        money(balance.depositReceived), money(balance.totalReceived), money(balance.outstanding)];
+    }))}
+    <h2 class="month-list">היסטוריית תשלומים</h2>${table(['לקוחות', 'סוג תשלום', 'סכום', 'תאריך קבלה'],
+      [...data.payments].sort((a, b) => b.date.localeCompare(a.date)).map(payment => [
+        escape(data.contracts.find(contract => contract.id === payment.contractId)?.names),
+        payment.type === 'deposit' ? 'מקדמה' : 'תשלום יתרה', money(payment.amount), displayDate(payment.date),
+      ]))}`;
+}
+
+function updateBalance(form) {
+  const { total, deposit, remaining } = form.elements;
+  const invalid = deposit.valueAsNumber > total.valueAsNumber;
+  deposit.setCustomValidity(invalid ? 'המקדמה אינה יכולה לעלות על המחיר הכולל.' : '');
+  remaining.value = Number.isFinite(total.valueAsNumber) && !invalid
+    ? money(Math.round(total.valueAsNumber * 100) - Math.round((deposit.valueAsNumber || 0) * 100)) : '—';
+}
+
+function connectForm(page) {
+  const form = app.querySelector('#editor');
+  if (!form) return;
+  const { end, unlimitedEnd } = form.elements;
+  if (unlimitedEnd) {
+    unlimitedEnd.addEventListener('change', () => { end.disabled = unlimitedEnd.checked; });
+  }
+  if (page === 'contracts') {
+    updateBalance(form);
+    form.addEventListener('input', () => updateBalance(form));
+    const fillFromEvent = () => {
+      const event = data.events.find(item => item.id === form.elements.eventId.value);
+      if (!event) return;
+      const customer = data.customers.find(item => item.id === event.customerId);
+      for (const key of ['names', 'phone', 'email', 'kind', 'date', 'venue', 'start']) {
+        form.elements[key].value = event[key] ?? customer?.[key] ?? '';
+      }
+    };
+    form.elements.eventId.addEventListener('change', fillFromEvent);
+    if (editing === 'new' && form.elements.eventId.value) fillFromEvent();
+    const preview = form.querySelector('#contract-preview');
+    form.querySelector('[data-preview]').onclick = () => {
+      if (!form.reportValidity()) return;
+      preview.querySelector('[data-preview-content]').innerHTML = contractDetails({
+        ...formRecord(form), terms: data.template.terms,
+      });
+      preview.showModal();
+    };
+    preview.querySelector('[data-close-preview]').onclick = () => preview.close();
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      let message = 'הרשומה נשמרה.';
+      const record = formRecord(form);
+      for (const key of ['names', 'venue']) {
+        if (key in record && !record[key]) throw new Error('יש למלא את כל שדות החובה.');
+      }
+      if (page === 'payments') {
+        record.amount = Math.round(Number(record.amount) * 100);
+        await repository.addPayment(record);
+      } else {
+        const result = await repository.save(page, { ...record, id: editing });
+        if (page === 'contracts' && result.pdfStatus !== 'stored') {
+          message = result.pdfStatus === 'download-only'
+            ? 'החוזה נשמר. ה־PDF זמין להורדה, אך טרם נשמר באחסון הפרטי.'
+            : 'החוזה נשמר. הפקת ה־PDF עדיין ממתינה. אפשר לנסות שוב ממסך החוזה.';
+        }
+      }
+      if (location.hash.includes('/')) location.hash = page;
+      editing = null;
+      await render(message);
+    } catch (error) {
+      form.querySelector('.error').textContent = error.message;
+      button.disabled = false;
+    }
+  });
+}
+
+function formRecord(form) {
+  const record = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+  const { end, unlimitedEnd } = form.elements;
+  if (unlimitedEnd) {
+    record.end = unlimitedEnd.checked ? null : end.value || null;
+    delete record.unlimitedEnd;
+  }
+  if ('total' in record) {
+    record.end = null;
+    record.total = Math.round(Number(record.total) * 100);
+    record.deposit = Math.round(Number(record.deposit) * 100);
+  }
+  return record;
+}
+
+async function render(message = '') {
+  const version = ++renderVersion;
+  const [route, id] = location.hash.slice(1).split('/');
+  const page = Object.hasOwn(pages, route) ? route : 'dashboard';
+  let snapshot;
+  try {
+    snapshot = await repository.snapshot();
+    if (page === 'contracts' && editing) {
+      const draft = snapshot.contracts.find(item => item.id === editing);
+      if (!draft?.signedAt) snapshot.template = draft?.templateVersion
+        ? { version: draft.templateVersion, terms: draft.terms } : await repository.template();
+    }
+  } catch (error) {
+    if (version === renderVersion) showFailure(error);
+    return;
+  }
+  if (version !== renderVersion) return;
+  data = snapshot;
+  if (page === 'events' && id && data.events.some(event => event.id === id)) editing = id;
+  const create = { customers: 'לקוח חדש', events: 'אירוע חדש', contracts: 'חוזה חדש', payments: 'רישום תשלום' }[page];
+  const action = create ? `<button class="primary" data-new>＋ ${create}</button>` : '';
+  const content = page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
+    editor(page) + `<section class="panel section">${records(page)}</section>`;
+  app.innerHTML = `<div class="shell"><aside class="sidebar">${brand}<nav aria-label="ניווט ניהול">
+    ${Object.entries(pages).map(([key, [label, icon]]) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i>${label}</a>`).join('')}
+    </nav><button class="quiet logout" id="logout">יציאה</button></aside>
+    <div class="workspace"><div class="topbar"><span>מערכת ניהול פרטית</span></div>
+    <header class="page-head"><div><h1>${pages[page][0]}</h1>${page === 'dashboard' ? '<p>תמונת מצב של האירועים, החוזים והתשלומים.</p>' : ''}</div>${action}</header>
+    ${message ? `<p class="notice" role="status">${escape(message)}</p>` : ''}${content}</div></div>`;
+  app.querySelector('#logout').onclick = async () => {
+    ++renderVersion;
+    data = null;
+    app.innerHTML = '<p class="boot" role="status">מתנתק…</p>';
+    try { await auth.signOut(); location.replace('/admin/login'); }
+    catch (error) { showFailure(error); }
+  };
+  app.querySelectorAll('[data-new], [data-edit], [data-cancel]').forEach(button => {
+    button.onclick = async () => {
+      editing = button.hasAttribute('data-cancel') ? null : button.dataset.edit || 'new';
+      if (!editing && id) location.hash = page;
+      await render();
+      app.querySelector('#editor input, #editor select')?.focus();
+    };
+  });
+  app.querySelectorAll('[data-month]').forEach(button => {
+    button.onclick = () => {
+      const offset = Number(button.dataset.month);
+      if (offset) month.setMonth(month.getMonth() + offset);
+      else month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      return render();
+    };
+  });
+  connectForm(page);
+}
+function showFailure(error) {
+  data = null;
+  app.innerHTML = `<section class="login panel">${brand}<h1>לא ניתן לטעון את הנתונים</h1>
+    <p role="alert">${escape(error.message)}</p><button class="quiet" id="retry">ניסיון נוסף</button></section>`;
+  app.querySelector('#retry').onclick = () => { location.reload(); };
+}
+window.addEventListener('hashchange', () => { editing = null; void render().catch(showFailure); });
+render().catch(showFailure);

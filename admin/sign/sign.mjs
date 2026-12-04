@@ -1,0 +1,148 @@
+import { repository, request } from '../runtime.mjs';
+import { app, brand, contractDetails, displayDate, escape } from '../ui.mjs';
+import { signingStatus, signingLabel } from './status.mjs';
+import { signatureFields, signaturePad } from './pad.mjs';
+
+function signingPanel(contract) {
+  const state = signingStatus(contract);
+  if (['signed', 'cancelled'].includes(state)) return '';
+  if (!contract.signingTest && !contract.signingManual) {
+    if (!['draft', 'awaiting_signature', 'expired'].includes(state)) return '';
+    return `<section class="panel section screen-only" id="signing-controls"><h2>חתימה</h2>
+      <button class="primary" type="button" data-action="whatsapp" disabled aria-describedby="whatsapp-unavailable">שליחת חוזה בוואטסאפ</button>
+      <p class="muted" id="whatsapp-unavailable">שליחה מדומה זמינה רק בחוזה הבדיקה שהוגדר בשרת.</p></section>`;
+  }
+  return `<section class="panel section screen-only" id="signing-controls"><h2>${contract.signingTest ? 'חתימה · בדיקה' : 'חתימה'}</h2>
+    ${state === 'awaiting_supplier' ? `<form id="supplier-sign">${signatureFields}
+      <label class="check"><input name="consent" type="checkbox" required>
+      אני מאשר/ת במפורש את חתימת ספק המוזיקה על החוזה.</label>
+      <button class="primary">חתימת ספק וסגירת חוזה</button></form>` : `
+      <div class="actions"><button class="quiet" data-action="prepare">הכנת חוזה לחתימה</button>
+      <button class="primary" data-action="issue">${state === 'draft' ? 'יצירת קישור לחתימה' : 'יצירת קישור חדש'}</button>
+      ${contract.signingTest ? '<button class="primary" type="button" data-action="whatsapp">שליחת חוזה בוואטסאפ</button>' : ''}
+      ${contract.signingManual ? '<button class="primary" type="button" data-action="whatsapp-manual">הכנת הודעה לוואטסאפ</button>' : ''}
+      <button class="quiet" data-action="revoke" ${state === 'draft' ? 'hidden' : ''}>ביטול קישור</button>
+      <button class="quiet" data-action="cancel">ביטול חוזה</button></div>
+      <div id="invite-result" hidden><label>קישור אישי לחתימה<input readonly dir="ltr" id="invite-link"></label>
+      <div class="actions"><button class="quiet" type="button" id="copy-link">העתקת קישור החתימה</button>
+      <a id="manual-whatsapp" class="primary" target="_blank" rel="noopener noreferrer" hidden>פתיחת הודעה בוואטסאפ</a></div></div>`}
+    <p id="signing-feedback" role="status"></p><p class="error" id="signing-error" role="alert"></p></section>`;
+}
+
+function connectSigning(id) {
+  const panel = app.querySelector('#signing-controls');
+  const feedback = panel?.querySelector('#signing-feedback');
+  if (!feedback) return;
+  const failure = panel.querySelector('#signing-error');
+  const run = async (button, action, body = {}) => {
+    button.disabled = true;
+    failure.textContent = '';
+    feedback.textContent = action === 'whatsapp' ? 'מדמה שליחת חוזה…' : '';
+    try {
+      const result = await (await request('signing/' + action + '/' + encodeURIComponent(id), body)).json();
+      if (action === 'whatsapp' && (!result.simulated || !result.link)) throw new Error('הדמיית השליחה לא הושלמה.');
+      if (result.link) {
+        panel.querySelector('[data-action="revoke"]').hidden = false;
+        panel.querySelector('#invite-result').hidden = false;
+        panel.querySelector('#invite-link').value = result.link;
+        const manual = panel.querySelector('#manual-whatsapp');
+        manual.hidden = !result.manualUrl;
+        if (result.manualUrl) manual.href = result.manualUrl;
+        else manual.removeAttribute('href');
+        panel.querySelector('#copy-link').onclick = async () => {
+          try { await navigator.clipboard.writeText(result.link); feedback.textContent = 'הקישור הועתק.'; }
+          catch { panel.querySelector('#invite-link').select(); feedback.textContent = 'אפשר להעתיק את הקישור משדה הטקסט.'; }
+        };
+        feedback.textContent = result.simulated
+          ? 'הדמיית שליחת וואטסאפ הושלמה. אפשר לפתוח את קישור הבדיקה.'
+          : result.manualUrl ? 'ההודעה מוכנה. אפשר לפתוח אותה בוואטסאפ ולשלוח ידנית.'
+          : 'קישור החתימה נוצר. קישור קודם בוטל.';
+      } else if (action === 'prepare') feedback.textContent = 'ה־PDF המאומת מוכן באחסון הפרטי.';
+      else await render();
+    } catch (error) {
+      feedback.textContent = '';
+      failure.textContent = action === 'whatsapp' ? 'הדמיית השליחה נכשלה. ' + error.message : error.message;
+    }
+    finally { button.disabled = false; }
+  };
+  panel.querySelectorAll('[data-action]').forEach(button => {
+    button.onclick = () => {
+      if (button.dataset.action === 'cancel' && !window.confirm('לבטל את החוזה?')) return;
+      return run(button, button.dataset.action);
+    };
+  });
+  const form = panel.querySelector('#supplier-sign');
+  if (form) {
+    const signature = signaturePad(form);
+    form.onsubmit = event => { event.preventDefault(); return run(event.submitter, 'supplier', signature()); };
+  }
+}
+
+async function render() {
+  const id = new URLSearchParams(location.search).get('contract');
+  if (!id) throw new Error('מזהה החוזה חסר.');
+  const contract = await repository.contract(id);
+  const archive = contract.signedAt ? 'archive' : 'contracts';
+  const pdfUrl = '/admin/api/contracts/' + encodeURIComponent(id) + '/pdf';
+  app.innerHTML = `<div class="sign-layout"><div class="section-head screen-only">
+    <a href="/admin/#${archive}">חזרה לאזור הניהול</a>
+    ${contract.kind === 'חתונה' ? '<a class="quiet" href="/admin/api/templates/wedding">הורדת תבנית החתונה המקורית</a>' : ''}
+    <a class="quiet" href="${pdfUrl}" target="_blank" rel="noopener">תצוגה מקדימה של החוזה המלא</a>
+    <button class="quiet" id="download">הורדת חוזה PDF</button>
+    <button class="quiet" id="print">הדפסת חוזה</button>
+    </div><p class="error screen-only" role="alert"></p>
+    <article class="panel section contract">${brand}<h1>פרטי החוזה במערכת</h1>
+    ${contract.templateVersion ? `<p class="muted">גרסת תבנית: ${escape(contract.templateVersion)}</p>` : ''}
+    ${contract.kind === 'חתונה' ? '<p class="muted">הסעיפים המשפטיים המקוריים מופיעים בקובץ תבנית החתונה.</p>' : ''}
+    ${contractDetails(contract)}
+    <p class="muted">סטטוס: ${signingLabel(contract)}
+    ${contract.customerSignedAt ? ' · חתימת הלקוח: ' + displayDate(contract.customerSignedAt) : ''}
+    ${contract.signedAt ? ' · חתימת הספק: ' + displayDate(contract.signedAt) : ''}</p>
+    </article>${signingPanel(contract)}</div>`;
+  connectSigning(id);
+  const download = app.querySelector('#download');
+  const print = app.querySelector('#print');
+  print.onclick = async () => {
+    print.disabled = true;
+    const container = document.createElement('div');
+    container.className = 'print-pages';
+    try {
+      const pages = await repository.printPages(id);
+      const images = pages.map((data, index) => {
+        const page = document.createElement('img');
+        page.src = 'data:image/png;base64,' + data;
+        page.alt = 'עמוד ' + (index + 1);
+        container.append(page);
+        return page;
+      });
+      app.append(container);
+      await Promise.all(images.map(page => page.decode()));
+      window.print();
+    } catch (error) {
+      app.querySelector('.error').textContent = error.message;
+    } finally {
+      container.remove();
+      print.disabled = false;
+    }
+  };
+  download.onclick = async () => {
+    download.disabled = true;
+    try {
+      const url = URL.createObjectURL(await repository.downloadPdf(id));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'DJ-TAMANO-' + contract.id + '.pdf';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      app.querySelector('.error').textContent = error.message;
+    } finally {
+      download.disabled = false;
+    }
+  };
+}
+
+render().catch(error => {
+  app.innerHTML = `<section class="login panel"><h1>לא ניתן לטעון את החוזה</h1>
+    <p role="alert">${escape(error.message)}</p><a href="/admin/#contracts">לחוזים</a></section>`;
+});

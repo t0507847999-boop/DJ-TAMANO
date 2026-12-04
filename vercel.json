@@ -1,0 +1,41 @@
+{
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": ".crm-build",
+  "functions": {
+    "api/crm.mjs": {
+      "includeFiles": "admin/**",
+      "maxDuration": 60
+    },
+    "api/pdf.py": {
+      "includeFiles": "contract-pdf.py",
+      "excludeFiles": "{assets,site-assets,admin,node_modules,.site-build,.crm-build,output}/**",
+      "maxDuration": 45
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/admin",
+      "destination": "/api/crm?__tamano_path=/admin"
+    },
+    {
+      "source": "/admin/",
+      "destination": "/api/crm?__tamano_path=/admin/"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/api/crm?__tamano_path=/admin/:path*"
+    },
+    {
+      "source": "/sign/:path*",
+      "destination": "/api/crm?__tamano_path=/sign/:path*"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/admin/login",
+      "permanent": false
+    }
+  ]
+}

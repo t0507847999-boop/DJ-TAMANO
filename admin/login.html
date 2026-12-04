@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>כניסה לניהול | DJ TAMANO</title>
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/login.mjs"></script>
+</head>
+<body>
+  <main class="login panel">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">T</span><div><b dir="ltr">DJ TAMANO</b><small>ניהול אירועים וחוזים</small></div></div>
+    <h1>כניסה לאזור הניהול</h1>
+    <form id="login" method="post" action="/admin/api/login">
+      <label>דוא״ל<input name="email" type="email" dir="ltr" autocomplete="username" maxlength="254" required></label>
+      <label>סיסמה<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+      <button class="primary" type="submit">כניסה</button>
+    </form>
+    <p class="error" role="alert"></p>
+    <noscript>יש להפעיל JavaScript כדי להתחבר.</noscript>
+  </main>
+</body>
+</html>
