@@ -13,6 +13,8 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const validText = value => typeof value === 'string' && Boolean(value.trim()) && value.length <= 254;
+const validOptionalEmail = value => value == null || (typeof value === 'string' &&
+  value.length <= 254 && (!value.trim() || /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value.trim())));
 const validMoney = value => Number.isInteger(value) && value > 0 && value <= 1000000000;
 const validDate = value => typeof value === 'string' && datePattern.test(value);
 const validTime = value => typeof value === 'string' && timePattern.test(value);
@@ -31,7 +33,7 @@ function validRecord(collection, item) {
       validMoney(item.amount) && validDate(item.date);
   }
   if (item.id !== 'new' && !validId(item.id)) return false;
-  const contact = [item.names, item.phone, item.email].every(validText);
+  const contact = validText(item.names) && validText(item.phone) && validOptionalEmail(item.email);
   if (collection === 'customers') return contact;
   const event = kinds.includes(item.kind) && validDate(item.date) && validText(item.venue) &&
     validTime(item.start) && (item.end == null || item.end === '' || validTime(item.end));

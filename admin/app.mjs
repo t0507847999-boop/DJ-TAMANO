@@ -122,9 +122,10 @@ const textarea = (label, name, value, required = '') =>
   `<label class="wide">${label}<textarea name="${name}" rows="4" ${required}>${escape(value)}</textarea></label>`;
 const price = (label, name, value, min) => field(label, name, value == null ? '' : value / 100, 'number',
   `min="${min}" max="10000000" step="0.01"`);
-const contactFields = item => field('שמות הלקוחות', 'names', item.names) +
-  field('מספר טלפון', 'phone', item.phone, 'tel', 'dir="ltr"') +
-  field('כתובת דוא״ל', 'email', item.email, 'email', 'dir="ltr"');
+const contactFields = item => field('שמות הלקוחות', 'names', item.names, 'text', 'maxlength="254"') +
+  field('מספר טלפון', 'phone', item.phone, 'tel', 'dir="ltr" maxlength="254"');
+const optionalEmail = value => `<label>כתובת דוא״ל (לא חובה)<input name="email" type="email" dir="ltr"
+  maxlength="254" value="${escape(value)}"></label>`;
 const eventFields = (item, contract = false) => select('סוג האירוע', 'kind', choices(kinds), item.kind) +
   field('תאריך האירוע', 'date', item.date, 'date') + field('מקום האירוע', 'venue', item.venue) +
   field('שעת התחלה', 'start', item.start, 'time') +
@@ -145,7 +146,7 @@ function editor(page) {
   if (page === 'contracts') fields = select('אירוע מקושר', 'eventId', sortedEvents().map(event =>
     [event.id, nameOf(event.customerId) + ' · ' + displayDate(event.date)]),
     item.eventId || (data.events.length === 1 ? data.events[0].id : '')) + contactFields(item) +
-    eventFields(item, true) + price('מחיר כולל (₪)', 'total', item.total, '0.01') + price('מקדמה (₪)', 'deposit', item.deposit ?? 0, 0) +
+    optionalEmail(item.email) + eventFields(item, true) + price('מחיר כולל (₪)', 'total', item.total, '0.01') + price('מקדמה (₪)', 'deposit', item.deposit ?? 0, 0) +
     '<label>יתרה לאחר מקדמה<output name="remaining">—</output></label>' +
     `<details class="wide legal-preview"><summary>תנאי החוזה · גרסה ${escape(data.template.version)}</summary>
     <p><a href="/admin/api/templates/wedding">הורדת ה־PDF המקורי</a></p>

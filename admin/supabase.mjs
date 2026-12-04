@@ -27,10 +27,17 @@ function fromRow(collection, row) {
 
 export function repositoryFor(client) {
   function payload(collection, record) {
-    return Object.fromEntries(Object.entries(fields[collection])
+    const values = Object.fromEntries(Object.entries(fields[collection])
       .filter(([field]) => !['signedAt', 'signedPdfPath', 'signedPdfHash', 'terms', 'templateId',
         'templateVersion', 'version', 'number', 'agreementDate'].includes(field))
         .map(([field, column]) => [column, field === 'end' ? record[field] || null : record[field]]));
+    if (Object.hasOwn(fields[collection], 'email')) {
+      const email = record.email?.trim();
+      // The existing email columns are NOT NULL. Blank inserts need no schema change.
+      if (record.id === 'new' || email) values.email = email || '';
+      else delete values.email;
+    }
+    return values;
   }
   async function readRows(collection, columns, idColumn = 'id') {
     const records = [];

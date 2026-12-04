@@ -12,7 +12,7 @@ export const brand = '<div class="brand"><img class="brand-mark" src="/admin/ico
 
 export function contractDetails(contract) {
   const details = [
-    ['לקוחות', contract.names], ['טלפון', contract.phone], ['דוא״ל', contract.email],
+    ['לקוחות', contract.names], ['טלפון', contract.phone], ...(contract.email?.trim() ? [['דוא״ל', contract.email]] : []),
     ['סוג האירוע', contract.kind], ['תאריך האירוע', displayDate(contract.date)],
     ['מקום האירוע', contract.venue], ['שעת התחלה', contract.start], ['שעת סיום', contract.end || 'ללא הגבלת שעת סיום'],
     ['מחיר כולל', money(contract.total)], ['מקדמה מוסכמת', money(contract.deposit)],

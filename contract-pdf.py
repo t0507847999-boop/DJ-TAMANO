@@ -97,7 +97,9 @@ def render(template, record):
         put(first, (230, 183, 551, 208), "מיקום האירוע: " + record["venue"], 12, bold=True)
         put(first, (42, 183, 225, 208), record["kind"] + " · התחלה: " + record["start"], 11)
         put(first, (369, 201, 551, 224), "טלפון: " + record["phone"])
-        put(first, (42, 201, 363, 224), "דוא״ל: " + record["email"])
+        email = (record.get("email") or "").strip()
+        if email:
+            put(first, (42, 201, 363, 224), "דוא״ל: " + email)
 
         clear_fields(appendix, [(360, 145, 412.85, 160.6), (392, 170, 439.75, 186.3),
                                 (42, 530, 552, 678)])

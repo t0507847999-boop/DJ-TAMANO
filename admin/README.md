@@ -68,9 +68,9 @@ Signed contracts use their stored signed PDF and SHA-256. They never fall back t
 
 ### Local signing test
 
-Customer signing is disabled by default. The server binds to 127.0.0.1 and the signing test accepts only the single explicitly configured fictional contract and its designated email. Leave the signing mode blank on any instance containing live customer records.
+Customer signing is disabled by default. The server binds to 127.0.0.1 and the signing test accepts only the single explicitly configured fictional contract. If a test email is configured, it must also match. Leave the signing mode blank on any instance containing live customer records.
 
-Use a separate test Supabase project. Apply migrations 001 through 008 in order, starting after the last migration already applied. Migration `202612040008_personal_signing_links.sql` retires outstanding OTP links and preserves existing signatures and archives. Keep public sign-up and anonymous sign-in disabled. Use a fictional email on the test contract. Customer accounts are unnecessary.
+Use a separate test Supabase project. Apply migrations 001 through 008 in order, starting after the last migration already applied. Migration `202612040008_personal_signing_links.sql` retires outstanding OTP links and preserves existing signatures and archives. Keep public sign-up and anonymous sign-in disabled. Customer accounts and email addresses are unnecessary. If you configure a test email, use a fictional address.
 
 Set these in the server-only, Git-ignored `.env.local`, alongside the existing `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`:
 
@@ -121,7 +121,7 @@ The Node function handles `/admin`, `/admin/*` and `/sign/{token}`. The protecte
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Required. They provide shared, expiring sessions and rate limits across function instances. Use separate Preview and Production Redis databases. |
 | `TAMANO_RENDERER_SECRET` | Required. Set a random server-only value of 32 characters or longer for authentication between the Node and Python functions. |
 | `TAMANO_SIGNING_MODE` | Use `local-test` on Preview. Leave blank on Production until manual signing is approved. Set `manual` on Production only when ready. |
-| `TAMANO_SIGNING_TEST_CONTRACT_ID`, `TAMANO_SIGNING_TEST_EMAIL` | Required for Preview signing. Both must match the designated fictional contract. |
+| `TAMANO_SIGNING_TEST_CONTRACT_ID`, `TAMANO_SIGNING_TEST_EMAIL` | The contract ID is required for Preview signing. An email, when configured, must also match. |
 | `TAMANO_APP_ORIGIN` | Optional Preview override. Set to the exact HTTPS `.vercel.app` alias with no path or trailing slash. Production uses `https://dj-tamano-crm.vercel.app`. |
 | `VERCEL_URL`, `VERCEL_ENV` | Vercel system variables. Keep system environment variables exposed to functions. |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | Optional for authorized automation. Requests from a Vercel-authenticated browser use that same session for the internal PDF call. The separate renderer secret remains required. |
@@ -242,6 +242,9 @@ disabled in Supabase Auth and maintain the administrator allowlist. The Service
 Worker handles manager navigations online and shows a generic offline notice.
 It never puts pages, customer data, signatures or PDFs into Cache Storage.
 The public personal signing links remain outside the PWA scope.
+Customer management requires only a name and phone. A contract may include an email.
+New records without an email store an empty string in the existing Supabase columns.
+Updates that omit email preserve the stored address. Manager login still uses email.
 
 The dashboard displays in-app alerts for contracts awaiting supplier signature,
 recently signed contracts and events in the next seven days. It refreshes alerts

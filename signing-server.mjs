@@ -29,7 +29,7 @@ export function createSigning({ service, origin, HttpError, readJson, draftWrite
   const testEmail = process.env.TAMANO_SIGNING_TEST_EMAIL?.trim().toLowerCase();
   const testContract = process.env.TAMANO_SIGNING_TEST_CONTRACT_ID?.trim().toLowerCase();
   const mode = signingMode ?? (process.env.TAMANO_SIGNING_MODE?.trim() === 'local-test' ? 'local-test' : '');
-  const testEnabled = Boolean(service && mode === 'local-test' && testEmail && testContract);
+  const testEnabled = Boolean(service && mode === 'local-test' && testContract);
   const manualEnabled = Boolean(service && mode === 'manual' && origin.startsWith('https:'));
   const enabled = testEnabled || manualEnabled;
   const integration = createSignedWhatsApp(service);
@@ -229,11 +229,12 @@ export function createSigning({ service, origin, HttpError, readJson, draftWrite
     }
     throw new HttpError(404, 'הנתיב לא נמצא.');
   }
+  const matchesTestContract = (id, email) => id.toLowerCase() === testContract &&
+    (!testEmail || email?.trim().toLowerCase() === testEmail);
   function checkTestRecord(record) {
-    if (!manualEnabled && (record.contract !== testContract || record.email !== testEmail)) throw denied();
+    if (!manualEnabled && !matchesTestContract(record.contract, record.email)) throw denied();
   }
-  const canTest = contract => Boolean(testEnabled && contract.id.toLowerCase() === testContract &&
-    contract.email.trim().toLowerCase() === testEmail);
+  const canTest = contract => Boolean(testEnabled && matchesTestContract(contract.id, contract.email));
   const canManual = contract => manualEnabled || (origin.startsWith('https:') && canTest(contract));
   return { admin, customer, enabled, canTest, canManual, deliveryStatus,
     deliveryEnabled: Boolean(delivery), webhook: integration?.webhook };
