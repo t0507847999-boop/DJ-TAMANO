@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { quoteHtml, quotePdf } from './quote-document.mjs';
+import { quoteHtml, quotePdf, quoteShareHtml } from './quote-document.mjs';
 import { normalizeWhatsAppRecipient } from './whatsapp-server.mjs';
 
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -44,7 +44,7 @@ export function quoteInput(data) {
     totalCents: data.totalCents, depositPercent: data.depositPercent };
 }
 
-export function createQuotes({ service, origin, signaturePush, HttpError, readJson }) {
+export function createQuotes({ service, origin, signaturePush, redis, HttpError, readJson }) {
   function checked({ data, error }) {
     if (!error) return data;
     if (['PGRST205','PGRST202','42P01'].includes(error.code)) {
@@ -63,14 +63,30 @@ export function createQuotes({ service, origin, signaturePush, HttpError, readJs
     throw error;
   }
 
-  async function view(res, quote, publicView = false) {
-    const html = await quoteHtml(quote, { publicView });
+  function sendHtml(res, html) {
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
       'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow',
-      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     });
     return res.end(html);
+  }
+
+  async function view(res, quote, pdfLink, publicView = false) {
+    return sendHtml(res, await quoteHtml(quote, { publicView, pdfLink }));
+  }
+
+  async function download(res, quote) {
+    let bytes;
+    try { bytes = await quotePdf(quote); }
+    catch (error) {
+      if (error.message === 'QUOTE_PDF_OVERFLOW') throw new HttpError(409, 'הטקסט ארוך מדי לשני עמודי A4. קצרו את הנוסח ונסו שוב.');
+      if (error.message === 'QUOTE_PDF_BUSY') throw new HttpError(429, 'הפקת PDF אחרת מתבצעת. נסו שוב בעוד רגע.');
+      throw error;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store', 'Content-Length': bytes.length,
+      'Content-Disposition': 'attachment; filename="DJ-TAMANO-wedding-proposal.pdf"' });
+    return res.end(bytes);
   }
 
   async function admin(req, res, path, client, json) {
@@ -92,17 +108,8 @@ export function createQuotes({ service, origin, signaturePush, HttpError, readJs
       if (!quote) throw new HttpError(404, 'הצעת המחיר לא נמצאה.');
       if (!action) return json(res, 200, quote);
       if (action === 'document') {
-        if (new URL(req.url, origin).searchParams.get('format') !== 'pdf') return view(res, quote);
-        let bytes;
-        try { bytes = await quotePdf(quote); }
-        catch (error) {
-          if (error.message === 'QUOTE_PDF_OVERFLOW') throw new HttpError(409, 'הטקסט ארוך מדי לשני עמודי A4. קצרו את הנוסח ונסו שוב.');
-          if (error.message === 'QUOTE_PDF_BUSY') throw new HttpError(429, 'הפקת PDF אחרת מתבצעת. נסו שוב בעוד רגע.');
-          throw error;
-        }
-        res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store', 'Content-Length': bytes.length,
-          'Content-Disposition': 'attachment; filename="DJ-TAMANO-wedding-proposal.pdf"' });
-        return res.end(bytes);
+        if (new URL(req.url, origin).searchParams.get('format') === 'pdf') return download(res, quote);
+        return view(res, quote, path + '?format=pdf');
       }
     }
     if (req.method === 'POST') {
@@ -122,10 +129,28 @@ export function createQuotes({ service, origin, signaturePush, HttpError, readJs
   }
 
   async function customer(req, res, path, json) {
-    const [, token, action] = /^\/quote\/([^/]+)(?:\/(accept))?$/.exec(path) || [];
+    const [, token, action] = /^\/quote\/([^/]+)(?:\/(accept|pdf|book))?$/.exec(path) || [];
     if (!service || !tokenPattern.test(token || '')) throw new HttpError(404, 'קישור ההצעה אינו זמין.');
-    if (req.method === 'GET' && !action) {
-      return view(res, checked(await service.rpc('crm_quote_public', { p_hash: digest(token), p_accept: false })), true);
+    if ((req.method === 'GET' || req.method === 'HEAD') && !action) {
+      // Link-preview fetchers only get public branding. The browser loads the
+      // private booklet separately and rechecks the existing token and expiry.
+      return sendHtml(res, quoteShareHtml(origin, path + '/pdf'));
+    }
+    if (req.method === 'POST' && action === 'book') {
+      if (req.headers.origin !== origin) throw new HttpError(403, 'מקור הבקשה אינו מורשה.');
+      const quote = checked(await service.rpc('crm_quote_public', { p_hash: digest(token), p_accept: false }));
+      return view(res, quote, path.slice(0, -'/book'.length) + '/pdf', true);
+    }
+    if (req.method === 'GET' && action === 'pdf') {
+      const hash = digest(token);
+      const quote = checked(await service.rpc('crm_quote_public', { p_hash: hash, p_accept: false }));
+      let allowed = true;
+      if (redis) {
+        try { allowed = Boolean(await redis('SET', 'tamano:quote-pdf:' + origin + ':' + hash, '1', 'NX', 'EX', 8)); }
+        catch { console.error('Quote PDF rate limit unavailable'); }
+      }
+      if (!allowed) throw new HttpError(429, 'אפשר לנסות להוריד שוב בעוד כמה שניות.');
+      return download(res, quote);
     }
     if (req.method === 'POST' && action === 'accept') {
       if (req.headers.origin !== origin) throw new HttpError(403, 'מקור הבקשה אינו מורשה.');

@@ -9,7 +9,7 @@ const inputs = [
 ];
 for (const directory of ['admin', 'admin/sign', 'admin/quote-assets']) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (entry.isFile() && /\.(?:html|css|mjs|webmanifest|png|webp|woff2|txt)$/.test(entry.name)) inputs.push(join(directory, entry.name));
+    if (entry.isFile() && /\.(?:html|css|mjs|webmanifest|png|jpg|webp|woff2|txt)$/.test(entry.name)) inputs.push(join(directory, entry.name));
   }
 }
 

@@ -32,10 +32,60 @@ const publicFooter = accepted => '<section class="public-confirm" aria-labelledb
   '<h2 id="approval-title">אישור הצעת המחיר</h2>' + (accepted
     ? '<p role="status">ההצעה אושרה. תודה!</p>'
     : '<form id="quote-approval"><label><input type="checkbox" required> קראנו את ההצעה ואנו מאשרים אותה.</label>' +
-      '<button type="submit">אישור ההצעה</button><p role="status" id="quote-feedback"></p></form>' +
-      '<script type="module" src="/admin/quote-client.mjs"></script>') + '</section>';
+      '<button type="submit">אישור ההצעה</button><p role="status" id="quote-feedback"></p></form>') + '</section>';
 
-export async function quoteHtml(quote, { publicView = false, draft = quote.state === 'draft' } = {}) {
+export function quoteShareHtml(origin, pdfLink) {
+  const picture = escape(new URL('/admin/quote-share-v1.jpg', origin).href);
+  return `<!doctype html><html lang="he" dir="rtl"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>הצעת מחיר לחתונה · DJ TAMANO</title>
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="he_IL">
+    <meta property="og:site_name" content="DJ TAMANO">
+    <meta property="og:title" content="הצעת מחיר לחתונה · DJ TAMANO">
+    <meta property="og:description" content="חוברת דיגיטלית לעיון ולאישור הצעת המחיר.">
+    <meta property="og:image" content="${picture}">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="DJ TAMANO · הצעת מחיר לחתונה">
+    <link rel="stylesheet" href="/admin/quote-book.css">
+    <script type="module" src="/admin/quote-client.mjs"></script>
+    </head><body>
+    <main class="quote-book" data-quote-loader><section class="public-confirm" aria-labelledby="loading-quote-title">
+      <h1 id="loading-quote-title">חוברת הצעת המחיר</h1>
+      <p role="status" data-quote-load-status>טוען את החוברת…</p>
+      <noscript><a class="book-button" href="${escape(pdfLink)}">פתיחת ההצעה כ־PDF</a></noscript>
+    </section></main></body></html>`;
+}
+
+function bookMarkup(pdfLink) {
+  return {
+    'BOOK-HEAD': '<link rel="stylesheet" href="/admin/quote-book.css"><script type="module" src="/admin/quote-book.mjs"></script>',
+    'BOOK-START': `<main class="quote-book" data-quote-book aria-label="חוברת הצעת המחיר">
+      <header class="book-toolbar">
+        <h1>חוברת הצעת המחיר</h1>
+        <div class="book-tools">
+          <div class="book-tools" data-book-controls hidden role="group" aria-label="כלי תצוגה">
+            <button type="button" class="book-button" data-book-zoom-out aria-label="הקטנה">−</button>
+            <bdi class="book-zoom-value" data-book-zoom-value>100%</bdi>
+            <button type="button" class="book-button" data-book-zoom-in aria-label="הגדלה">+</button>
+            <button type="button" class="book-button" data-book-fullscreen aria-pressed="false">מסך מלא</button>
+          </div>
+          <a class="book-button" href="${escape(pdfLink)}" data-book-pdf download>הורדת PDF</a>
+        </div>
+      </header>
+      <div class="book-viewport"><div class="book-spread">`,
+    'BOOK-PAGES-END': `</div></div><nav class="book-nav" data-book-controls hidden aria-label="ניווט דפים">
+      <button type="button" class="book-button" data-book-previous aria-label="העמוד הקודם"><bdi dir="ltr" aria-hidden="true">›</bdi></button>
+      <span class="book-pages" role="status" aria-live="polite" data-book-pages>עמוד 1 מתוך 2</span>
+      <button type="button" class="book-button" data-book-next aria-label="העמוד הבא"><bdi dir="ltr" aria-hidden="true">‹</bdi></button>
+    </nav>`,
+    'BOOK-END': '</main>',
+  };
+}
+
+export async function quoteHtml(quote, { publicView = false, draft = quote.state === 'draft', pdfLink } = {}) {
   const { template, css } = await (assets ??= loadAssets());
   const content = quote.content;
   const deposit = Math.round(content.totalCents * content.depositPercent / 100);
@@ -50,6 +100,7 @@ export async function quoteHtml(quote, { publicView = false, draft = quote.state
     PACKAGE: content.package.map(item => '<li>' + icon('check') + '<span>' + escape(item) + '</span></li>').join(''),
     CONFIRM: publicView ? publicFooter(['accepted','converted'].includes(quote.state)) : '',
   });
+  Object.assign(values, pdfLink ? bookMarkup(pdfLink) : { 'BOOK-START': '<main>', 'BOOK-PAGES-END': '</main>' });
   return template.replace(/%%([A-Za-z-]+)%%/g, (_, key) => Object.hasOwn(values, key) ? values[key] : '');
 }
 

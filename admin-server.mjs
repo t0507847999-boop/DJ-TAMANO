@@ -81,7 +81,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
   const service = pdfStorageKey ? createClient(url, pdfStorageKey, options) : null;
   const draftWriter = service?.storage.from('tamano-contract-drafts') || null;
   const signaturePush = createSignaturePush({ redis, service, origin });
-  const quotes = createQuotes({ service, origin, signaturePush, HttpError, readJson });
+  const quotes = createQuotes({ service, origin, signaturePush, redis, HttpError, readJson });
   const signing = createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer, whatsappWorker, signaturePush });
   const setCookie = (res, value, lifetime) => res.setHeader('Set-Cookie',
     `${cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/admin; Max-Age=${lifetime}${origin.startsWith('https:') ? '; Secure' : ''}`);

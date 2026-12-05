@@ -310,3 +310,8 @@ wedding event, with the approved price and deposit. The contract uses the existi
 legal template and signing workflow. Preview and PDF never include the internal
 customer phone or email fields.
 
+The manager preview and personal link open the RTL flipbook. The shared URL
+initially serves a generic branded Open Graph card. The browser loads the private
+booklet separately using the same expiring token. The PDF is also token-protected.
+This reader update requires no migration beyond `202612050011_wedding_quotes.sql`.
+
