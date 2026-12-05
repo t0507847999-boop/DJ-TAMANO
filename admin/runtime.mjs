@@ -1,3 +1,4 @@
+import { managerLoginPath } from './contract-route.mjs';
 export { dateKey, kinds, statuses } from './data.mjs';
 
 window.addEventListener('pageshow', event => {
@@ -17,7 +18,7 @@ export async function request(path, body) {
     throw new Error('לא ניתן להתחבר לשרת הניהול. נסו שוב.');
   }
   if (response.status === 401 && path !== 'login') {
-    location.replace('/admin/login');
+    location.replace(managerLoginPath(location.pathname + location.search));
     throw new Error('יש להתחבר מחדש.');
   }
   if (response.ok) return response;

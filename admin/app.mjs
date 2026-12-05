@@ -3,11 +3,12 @@ import { app, brand, escape, money, displayDate, contractDetails } from './ui.mj
 import { signingStatus, signingLabel } from './sign/status.mjs';
 import { connectInstall, installHelp } from './pwa.mjs';
 import { recycleButton, restoreButton, confirmRecycle } from './recycle.mjs';
+import { connectPushSettings, pushSettingsPanel } from './push-settings.mjs';
 
 const pages = {
   dashboard: ['סקירה כללית', '⌂'], customers: ['לקוחות', '♙'], events: ['אירועים', '◇'],
   calendar: ['יומן אירועים', '▦'], contracts: ['חוזים', '▤'],
-  archive: ['ארכיון חתומים', '✓'], payments: ['תשלומים', '₪'], recycle: ['סל המיחזור', '⌫'],
+  archive: ['ארכיון חתומים', '✓'], payments: ['תשלומים', '₪'], recycle: ['סל המיחזור', '⌫'], settings: ['הגדרות', '⚙'],
 };
 let data;
 let editing;
@@ -383,10 +384,10 @@ async function render(message = '') {
   const create = { customers: 'לקוח חדש', events: 'אירוע חדש', contracts: 'חוזה חדש', payments: 'רישום תשלום' }[page];
   const action = create ? `<button class="primary" data-new>＋ ${create}</button>` : '';
   const content = page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
-    page === 'archive' ? archivePanel() : page === 'recycle' ? recyclePanel() : editor(page) + `<section class="panel section">${records(page)}</section>`;
+    page === 'archive' ? archivePanel() : page === 'recycle' ? recyclePanel() : page === 'settings' ? pushSettingsPanel : editor(page) + `<section class="panel section">${records(page)}</section>`;
   const navLink = (key, label, icon) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i><span>${label}</span></a>`;
   const mobile = [['dashboard', 'בית'], ['calendar', 'יומן'], ['customers', 'לקוחות'], ['contracts', 'חוזים']];
-  const more = ['events', 'archive', 'payments', ...(data.recycleAvailable ? ['recycle'] : [])];
+  const more = ['events', 'archive', 'payments', ...(data.recycleAvailable ? ['recycle'] : []), 'settings'];
   app.innerHTML = `<div class="shell"><aside class="sidebar">${brand}<nav aria-label="ניווט ניהול">
     ${Object.entries(pages).filter(([key]) => key !== 'recycle' || data.recycleAvailable)
       .map(([key, [label, icon]]) => navLink(key, label, icon)).join('')}
@@ -405,6 +406,7 @@ async function render(message = '') {
     if (button && !button.disabled) void changeRecycle(button, page);
   };
   connectInstall(app);
+  if (page === 'settings') void connectPushSettings(app);
   app.querySelectorAll('.mobile-nav details a').forEach(link => {
     link.addEventListener('click', () => { link.closest('details').open = false; });
   });

@@ -6,7 +6,8 @@
     "stage:preview": "node scripts/stage-preview.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.119.2"
+    "@supabase/supabase-js": "^2.119.2",
+    "web-push": "3.6.7"
   },
   "engines": {
     "node": "24.x"

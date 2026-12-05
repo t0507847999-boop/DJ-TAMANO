@@ -10,6 +10,7 @@
 !contract-pdf.py
 !signing-server.mjs
 !whatsapp-server.mjs
+!push-server.mjs
 !admin/
 admin/**
 !admin/*.html

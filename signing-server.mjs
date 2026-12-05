@@ -25,7 +25,7 @@ export function validInk(ink) {
     })) && movement >= 0.025;
 }
 
-export function createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer, whatsappWorker }) {
+export function createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer, whatsappWorker, signaturePush }) {
   const testEmail = process.env.TAMANO_SIGNING_TEST_EMAIL?.trim().toLowerCase();
   const testContract = process.env.TAMANO_SIGNING_TEST_CONTRACT_ID?.trim().toLowerCase();
   const mode = signingMode ?? (process.env.TAMANO_SIGNING_MODE?.trim() === 'local-test' ? 'local-test' : '');
@@ -220,12 +220,19 @@ export function createSigning({ service, origin, HttpError, readJson, draftWrite
       if (typeof body.token !== 'string' || !tokenPattern.test(body.token) || sha(body.token) !== session.hash ||
           body.approved !== record.hash || session.viewedHash !== record.hash) throw denied();
       const p = { hash: session.hash, approved: body.approved, name, ink: body.ink, consent: customerConsent };
-      if (!delivery || body.whatsappOptIn !== true) return json(res, 200, await rpc('accept', p));
-      const { data, error } = await service.rpc('crm_accept_with_whatsapp', { p, opted_in: true });
-      if (error?.message === 'SIGN_ACCESS') throw denied();
-      if (error?.message === 'SIGN_INPUT') throw bad();
-      if (error) throw error;
-      return json(res, 200, data);
+      let accepted;
+      if (delivery && body.whatsappOptIn === true) {
+        const { data, error } = await service.rpc('crm_accept_with_whatsapp', { p, opted_in: true });
+        if (error?.message === 'SIGN_ACCESS') throw denied();
+        if (error?.message === 'SIGN_INPUT') throw bad();
+        if (error) throw error;
+        accepted = data;
+      } else accepted = await rpc('accept', p);
+      if (accepted?.accepted === true && manualEnabled && signaturePush) {
+        try { await signaturePush.signed(record.contract); }
+        catch { console.error('Customer signature push unavailable'); }
+      }
+      return json(res, 200, accepted);
     }
     throw new HttpError(404, 'הנתיב לא נמצא.');
   }

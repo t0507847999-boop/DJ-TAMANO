@@ -5,7 +5,7 @@ const inputs = [
   '.gitignore', '.vercelignore', 'vercel.json', 'package.json', 'package-lock.json',
   '.python-version', 'requirements.txt', 'contract-pdf.py', 'contract-pdf.mjs', 'admin-server.mjs',
   'signing-server.mjs', 'sessions.mjs', 'pdf-renderer.mjs', 'request-handler.mjs',
-  'whatsapp-server.mjs', 'api/crm.mjs', 'api/pdf.py', 'scripts/build-site.mjs',
+  'whatsapp-server.mjs', 'push-server.mjs', 'api/crm.mjs', 'api/pdf.py', 'scripts/build-site.mjs',
 ];
 for (const directory of ['admin', 'admin/sign']) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {

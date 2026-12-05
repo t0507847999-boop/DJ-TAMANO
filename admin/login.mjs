@@ -1,4 +1,5 @@
 import { auth } from './runtime.mjs';
+import { managerContractPath } from './contract-route.mjs';
 import { connectInstall, installHelp } from './pwa.mjs';
 
 document.querySelector('[data-install]').insertAdjacentHTML('afterend', installHelp);
@@ -15,7 +16,8 @@ form.addEventListener('submit', async event => {
   button.textContent = 'מתחבר…';
   try {
     await auth.signIn(form.elements.email.value.trim(), form.elements.password.value);
-    location.replace('/admin/');
+    const next = managerContractPath(new URLSearchParams(location.search).get('next'));
+    location.replace(next || '/admin/');
   } catch (failure) {
     error.textContent = failure.message;
     button.disabled = false;

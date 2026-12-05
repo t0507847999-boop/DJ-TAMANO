@@ -5,6 +5,7 @@ import { repositoryFor } from './admin/supabase.mjs';
 import { contractPdf, loadContractTemplate, printPages } from './contract-pdf.mjs';
 import { createSigning } from './signing-server.mjs';
 import { signedContractWhatsAppUrl } from './whatsapp-server.mjs';
+import { createSignaturePush, normalizeSubscription } from './push-server.mjs';
 import { kinds, statuses } from './admin/data.mjs';
 
 const cookieName = 'tamano_admin';
@@ -78,7 +79,8 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
   const userClient = token => createClient(url, key, { ...options, accessToken: async () => token });
   const service = pdfStorageKey ? createClient(url, pdfStorageKey, options) : null;
   const draftWriter = service?.storage.from('tamano-contract-drafts') || null;
-  const signing = createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer, whatsappWorker });
+  const signaturePush = createSignaturePush({ redis, service, origin });
+  const signing = createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer, whatsappWorker, signaturePush });
   const setCookie = (res, value, lifetime) => res.setHeader('Set-Cookie',
     `${cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/admin; Max-Age=${lifetime}${origin.startsWith('https:') ? '; Secure' : ''}`);
   function sessionId(req) {
@@ -166,6 +168,21 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     const identity = await authorized(req);
     if (!identity) throw unauthorized();
     const { client, actor } = identity;
+    if (path === '/admin/api/push' && req.method === 'GET') {
+      return json(res, 200, signaturePush ? await signaturePush.settings(actor) : { available: false });
+    }
+    if (path === '/admin/api/push' && req.method === 'POST') {
+      if (!signaturePush) throw new HttpError(503, 'התראות Push עדיין לא הוגדרו בשרת.');
+      const { action, subscription, endpoint } = await readJson(req);
+      if (action === 'enable') {
+        const validated = normalizeSubscription(subscription);
+        if (!validated) throw invalid();
+        await signaturePush.enable(actor, validated);
+      } else if (action === 'disable' && typeof endpoint === 'string' && endpoint.length <= 2048) {
+        await signaturePush.disable(actor, endpoint);
+      } else throw invalid();
+      return json(res, 200, { ok: true });
+    }
     const repository = repositoryFor(client);
     if (path === '/admin/api/templates/wedding/terms' && req.method === 'GET') {
       const template = await repository.template();

@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdmin } from './admin-server.mjs';
+import { managerContractPath, managerLoginPath } from './admin/contract-route.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const types = {
@@ -13,7 +14,8 @@ const types = {
 const staticAdmin = new Set(['admin/admin.css', 'admin/app.mjs', 'admin/data.mjs',
   'admin/runtime.mjs', 'admin/ui.mjs', 'admin/sign/sign.mjs', 'admin/login.mjs',
   'admin/sign/status.mjs', 'admin/sign/pad.mjs', 'admin/sign/customer.mjs',
-  'admin/pwa.mjs', 'admin/sw.mjs', 'admin/recycle.mjs', 'admin/manifest.webmanifest',
+  'admin/pwa.mjs', 'admin/sw.mjs', 'admin/recycle.mjs', 'admin/push-settings.mjs',
+  'admin/contract-route.mjs', 'admin/manifest.webmanifest',
   'admin/icon-180.png', 'admin/icon-192.png', 'admin/icon-512.png']);
 const protectedPages = new Map([
   ['/admin', 'admin/index.html'], ['/admin/', 'admin/index.html'], ['/admin/index.html', 'admin/index.html'],
@@ -75,8 +77,12 @@ export function createHandler({ origin, hosted = false, redis, signingMode, pdfR
     const protectedFile = protectedPages.get(path);
     const loginPage = path === '/admin/login' || path === '/admin/login/';
     try {
-      if (protectedFile && !(await admin.authorized(req))) return redirect(res, '/admin/login');
-      if (loginPage && await admin.authorized(req)) return redirect(res, '/admin/');
+      if (protectedFile && !(await admin.authorized(req))) {
+        return redirect(res, managerLoginPath(path + request.search));
+      }
+      if (loginPage && await admin.authorized(req)) {
+        return redirect(res, managerContractPath(request.searchParams.get('next')) || '/admin/');
+      }
     } catch (error) { return admin.failure(res, error, json); }
     if (path === '/admin' || path === '/admin/sign') return redirect(res, path + '/' + request.search);
     const signPage = /^\/sign\/[a-f0-9]{64}$/.test(path);

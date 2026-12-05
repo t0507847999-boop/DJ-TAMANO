@@ -270,3 +270,25 @@ When linked contracts exist, the app requests explicit confirmation and keeps al
 linked contracts and payments. Recycled contracts are excluded from active balances
 and new payment entry, while historical payments remain visible.
 
+### Push notification when the customer signs
+
+On the first use, the app pins the VAPID seed in the existing private Upstash
+Redis. A Render Blueprint supplies the initial `TAMANO_PUSH_SEED` if available;
+otherwise the server generates a random seed. Keep the Upstash data when
+redeploying so enrolled devices retain the same public key. The feature uses
+Redis for the device and duplicate suppression, and the existing
+Supabase signing RPC to confirm that the recipient still has manager access.
+It does not need a Supabase migration, email delivery, or WhatsApp API.
+
+On the phone, open the installed CRM, sign in, and choose **Settings → Enable
+notifications on this device**. Allow notifications when the phone asks.
+Enabling a second device replaces the first. On iPhone, use iOS 16.4 or later
+and launch the app from its Home Screen icon. The phone's notification and
+Focus settings control lock screen visibility. A tap opens the relevant
+contract through normal manager authentication.
+
+The only Push event is a successfully saved customer signature while the
+contract is awaiting supplier signature. There are no scheduled reminders or
+automatic retries of uncertain deliveries. Verify on your phone with a
+fictional contract and the screen locked.
+
