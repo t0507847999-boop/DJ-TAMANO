@@ -1,4 +1,4 @@
-const contractPath = /^\/admin\/sign\/\?contract=[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/;
+const contractPath = /^\/admin\/(?:sign\/\?contract=|\?quote=)[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/;
 
 export function managerContractPath(value) {
   return typeof value === 'string' && contractPath.exec(value)?.[0] === value ? value : '';

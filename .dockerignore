@@ -11,6 +11,8 @@
 !signing-server.mjs
 !whatsapp-server.mjs
 !push-server.mjs
+!quote-server.mjs
+!quote-document.mjs
 !admin/
 admin/**
 !admin/*.html
@@ -20,6 +22,8 @@ admin/**
 !admin/icon-180.png
 !admin/icon-192.png
 !admin/icon-512.png
+!admin/quote-assets/
+!admin/quote-assets/*
 !admin/sign/
 !admin/sign/*.html
 !admin/sign/*.mjs

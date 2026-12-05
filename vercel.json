@@ -27,6 +27,10 @@
       "destination": "/api/crm?__tamano_path=/admin/:path*"
     },
     {
+      "source": "/quote/:path*",
+      "destination": "/api/crm?__tamano_path=/quote/:path*"
+    },
+    {
       "source": "/sign/:path*",
       "destination": "/api/crm?__tamano_path=/sign/:path*"
     }

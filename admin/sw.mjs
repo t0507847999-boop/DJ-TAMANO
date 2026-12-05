@@ -16,6 +16,13 @@ const pushContractId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 self.addEventListener('push', event => {
   let payload;
   try { payload = event.data?.json(); } catch { return; }
+  if (pushContractId.test(payload?.quoteId || '')) {
+    event.waitUntil(self.registration.showNotification('הצעת המחיר אושרה!', {
+      body: 'הלקוח אישר את הצעת המחיר. אפשר להמיר אותה לחוזה.',
+      icon: '/admin/icon-192.png', tag: 'quote:' + payload.quoteId, data: { quoteId: payload.quoteId },
+    }));
+    return;
+  }
   if (!pushContractId.test(payload?.contractId || '') || !Number.isSafeInteger(payload.version) ||
       payload.version < 1) return;
   event.waitUntil(self.registration.showNotification('התקבל חוזה חתום!', {
@@ -27,6 +34,11 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
+  const quoteId = event.notification.data?.quoteId;
+  if (pushContractId.test(quoteId || '')) {
+    event.waitUntil(self.clients.openWindow('/admin/?quote=' + encodeURIComponent(quoteId)));
+    return;
+  }
   const id = event.notification.data?.contractId;
   if (!pushContractId.test(id || '')) return;
   const path = '/admin/sign/?contract=' + encodeURIComponent(id);

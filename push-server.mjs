@@ -84,31 +84,45 @@ export function createSignaturePush({ origin, redis, service, seed = process.env
     await redis('SET', deviceKey, JSON.stringify({ actor, subscription }));
   }
 
-  async function signed(contractId) {
-    if (!uuid.test(contractId || '')) return;
+  async function notify(verify) {
     const current = await device();
     const subscription = normalizeSubscription(current?.subscription);
     if (!subscription || !uuid.test(current.actor)) return;
-    // The existing service-only signing RPC checks the stored user's current
-    // allowlist membership and that the contract is still awaiting that signature.
-    const { data, error } = await service.rpc('tamano_signing', {
-      p_action: 'supplier_info', p: { actor: current.actor, contract: contractId },
-    });
-    if (error || !Number.isInteger(data?.version)) return;
+    const notification = await verify(current.actor);
+    if (!notification) return;
     const latest = await device();
     if (latest?.actor !== current.actor || latest.subscription?.endpoint !== subscription.endpoint) return;
     const vapidDetails = await vapid();
-    const signature = contractId + ':' + data.version;
-    if (!await redis('SET', prefix + 'sent:' + signature, '1', 'NX', 'EX', 30 * 24 * 60 * 60)) return;
-    const topic = createHash('sha256').update(signature).digest('base64url').slice(0, 32);
+    if (!await redis('SET', prefix + 'sent:' + notification.key, '1', 'NX', 'EX', 30 * 24 * 60 * 60)) return;
+    const topic = createHash('sha256').update(notification.key).digest('base64url').slice(0, 32);
     try {
-      await sender(subscription, JSON.stringify({ contractId, version: data.version }), {
+      await sender(subscription, JSON.stringify(notification.payload), {
         vapidDetails, TTL: 24 * 60 * 60, urgency: 'high', topic, timeout: 5000,
       });
     } catch (error) {
       if (error.statusCode === 404 || error.statusCode === 410) await disable(current.actor, subscription.endpoint);
-      else console.error('Customer signature push was not confirmed');
+      else console.error('CRM push was not confirmed');
     }
   }
-  return { settings, enable, disable, signed };
+
+  async function signed(contractId) {
+    if (!uuid.test(contractId || '')) return;
+    return notify(async actor => {
+      // This service-only RPC also verifies the manager's current allowlist membership.
+      const { data, error } = await service.rpc('tamano_signing', {
+        p_action: 'supplier_info', p: { actor, contract: contractId },
+      });
+      if (error || !Number.isInteger(data?.version)) return null;
+      return { key: contractId + ':' + data.version, payload: { contractId, version: data.version } };
+    });
+  }
+
+  async function quoteAccepted(quoteId) {
+    if (!uuid.test(quoteId || '')) return;
+    return notify(async actor => {
+      const { data, error } = await service.rpc('crm_quote_push_allowed', { p_actor: actor, p_id: quoteId });
+      return !error && data === true ? { key: 'quote:' + quoteId, payload: { quoteId } } : null;
+    });
+  }
+  return { settings, enable, disable, signed, quoteAccepted };
 }

@@ -15,7 +15,7 @@ const staticAdmin = new Set(['admin/admin.css', 'admin/app.mjs', 'admin/data.mjs
   'admin/runtime.mjs', 'admin/ui.mjs', 'admin/sign/sign.mjs', 'admin/login.mjs',
   'admin/sign/status.mjs', 'admin/sign/pad.mjs', 'admin/sign/customer.mjs',
   'admin/pwa.mjs', 'admin/sw.mjs', 'admin/recycle.mjs', 'admin/push-settings.mjs',
-  'admin/contract-route.mjs', 'admin/manifest.webmanifest',
+  'admin/contract-route.mjs', 'admin/quote-ui.mjs', 'admin/quote-defaults.mjs', 'admin/quote-client.mjs', 'admin/manifest.webmanifest',
   'admin/icon-180.png', 'admin/icon-192.png', 'admin/icon-512.png']);
 const protectedPages = new Map([
   ['/admin', 'admin/index.html'], ['/admin/', 'admin/index.html'], ['/admin/index.html', 'admin/index.html'],
@@ -53,7 +53,7 @@ export function createHandler({ origin, hosted = false, redis, signingMode, pdfR
     }
     if (hosted && path === '/api/crm') {
       const originalPath = request.searchParams.get('__tamano_path');
-      if (!originalPath || !/^\/(admin|sign)(?:\/|$)/.test(originalPath)) return json(res, 404, { error: 'not_found' });
+      if (!originalPath || !/^\/(admin|sign|quote)(?:\/|$)/.test(originalPath)) return json(res, 404, { error: 'not_found' });
       request.searchParams.delete('__tamano_path');
       path = originalPath;
       req.url = path + request.search;
@@ -63,6 +63,12 @@ export function createHandler({ origin, hosted = false, redis, signingMode, pdfR
       if (path.startsWith('/sign/')) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       res.setHeader('Referrer-Policy', 'no-referrer');
       res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    }
+    if (path.startsWith('/quote/')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      try { return await admin.customerQuote(req, res, path, json); }
+      catch (error) { return admin.failure(res, error, json); }
     }
     if (path.startsWith('/sign/api/')) {
       try { return await admin.customerSigning(req, res, path.slice('/sign/api/'.length), json); }

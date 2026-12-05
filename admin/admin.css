@@ -132,6 +132,16 @@ canvas { touch-action: none; border: 1px solid #aaa; cursor: crosshair; }
 .alert-grid li a { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .archive-controls { grid-template-columns: 2fr 1fr 1fr; margin-block-end: 1rem; }
 .calendar-controls { margin-block-end: 1rem; }
+.quote-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+.quote-list li { display: flex; justify-content: space-between; gap: .7rem; align-items: center; padding: .8rem 0; border-bottom: 1px solid var(--line); }
+.quote-list a { display: grid; text-decoration: none; }
+.quote-list a span { font-size: .9rem; color: var(--muted); }
+.quote-list a strong { overflow-wrap: anywhere; }
+.quote-fields { margin-block: .8rem; }
+.quote-repeat { border-block-end: 1px solid var(--line); margin-block: .8rem; padding-block-end: .8rem; display: grid; gap: .55rem; }
+.quote-repeat .quiet { justify-self: start; }
+.quote-link { margin-top: 1rem; }
+.quote-link .actions { margin-block: .55rem; }
 [data-calendar-mode][aria-pressed="true"] { background: #391a20; border-color: #a43948; }
 .calendar .day { min-width: 0; }
 .calendar .day time { font-weight: 700; }

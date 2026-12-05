@@ -4,10 +4,12 @@ import { signingStatus, signingLabel } from './sign/status.mjs';
 import { connectInstall, installHelp } from './pwa.mjs';
 import { recycleButton, restoreButton, confirmRecycle } from './recycle.mjs';
 import { connectPushSettings, pushSettingsPanel } from './push-settings.mjs';
+import { quotesPage, connectQuotes } from './quote-ui.mjs';
+import { managerContractPath } from './contract-route.mjs';
 
 const pages = {
   dashboard: ['סקירה כללית', '⌂'], customers: ['לקוחות', '♙'], events: ['אירועים', '◇'],
-  calendar: ['יומן אירועים', '▦'], contracts: ['חוזים', '▤'],
+  calendar: ['יומן אירועים', '▦'], quotes: ['הצעות מחיר', '▧'], contracts: ['חוזים', '▤'],
   archive: ['ארכיון חתומים', '✓'], payments: ['תשלומים', '₪'], recycle: ['סל המיחזור', '⌫'], settings: ['הגדרות', '⚙'],
 };
 let data;
@@ -383,11 +385,14 @@ async function render(message = '') {
   if (page === 'events' && id && data.events.some(event => event.id === id)) editing = id;
   const create = { customers: 'לקוח חדש', events: 'אירוע חדש', contracts: 'חוזה חדש', payments: 'רישום תשלום' }[page];
   const action = create ? `<button class="primary" data-new>＋ ${create}</button>` : '';
-  const content = page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
+  const quotePage = page === 'quotes' ? await quotesPage(id, snapshot,
+    /^page-\d+$/.test(id || '') ? Number(id.slice(5)) : 0) : null;
+  if (version !== renderVersion) return;
+  const content = quotePage ? quotePage.html : page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
     page === 'archive' ? archivePanel() : page === 'recycle' ? recyclePanel() : page === 'settings' ? pushSettingsPanel : editor(page) + `<section class="panel section">${records(page)}</section>`;
   const navLink = (key, label, icon) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i><span>${label}</span></a>`;
   const mobile = [['dashboard', 'בית'], ['calendar', 'יומן'], ['customers', 'לקוחות'], ['contracts', 'חוזים']];
-  const more = ['events', 'archive', 'payments', ...(data.recycleAvailable ? ['recycle'] : []), 'settings'];
+  const more = ['events', 'quotes', 'archive', 'payments', ...(data.recycleAvailable ? ['recycle'] : []), 'settings'];
   app.innerHTML = `<div class="shell"><aside class="sidebar">${brand}<nav aria-label="ניווט ניהול">
     ${Object.entries(pages).filter(([key]) => key !== 'recycle' || data.recycleAvailable)
       .map(([key, [label, icon]]) => navLink(key, label, icon)).join('')}
@@ -407,6 +412,7 @@ async function render(message = '') {
   };
   connectInstall(app);
   if (page === 'settings') void connectPushSettings(app);
+  if (quotePage) connectQuotes(app, quotePage.quote, snapshot, render);
   app.querySelectorAll('.mobile-nav details a').forEach(link => {
     link.addEventListener('click', () => { link.closest('details').open = false; });
   });
@@ -477,6 +483,10 @@ async function refreshAlerts() {
 }
 document.addEventListener('visibilitychange', refreshAlerts);
 setInterval(refreshAlerts, 60000);
+const notificationPath = managerContractPath(location.pathname + location.search);
+if (notificationPath.startsWith('/admin/?quote=')) {
+  history.replaceState(null, '', '/admin/#quotes/' + notificationPath.slice('/admin/?quote='.length));
+}
 window.addEventListener('hashchange', () => {
   editing = null;
   window.scrollTo(0, 0);

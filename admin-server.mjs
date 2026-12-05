@@ -6,6 +6,7 @@ import { contractPdf, loadContractTemplate, printPages } from './contract-pdf.mj
 import { createSigning } from './signing-server.mjs';
 import { signedContractWhatsAppUrl } from './whatsapp-server.mjs';
 import { createSignaturePush, normalizeSubscription } from './push-server.mjs';
+import { createQuotes } from './quote-server.mjs';
 import { kinds, statuses } from './admin/data.mjs';
 
 const cookieName = 'tamano_admin';
@@ -80,6 +81,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
   const service = pdfStorageKey ? createClient(url, pdfStorageKey, options) : null;
   const draftWriter = service?.storage.from('tamano-contract-drafts') || null;
   const signaturePush = createSignaturePush({ redis, service, origin });
+  const quotes = createQuotes({ service, origin, signaturePush, HttpError, readJson });
   const signing = createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer, whatsappWorker, signaturePush });
   const setCookie = (res, value, lifetime) => res.setHeader('Set-Cookie',
     `${cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/admin; Max-Age=${lifetime}${origin.startsWith('https:') ? '; Secure' : ''}`);
@@ -168,6 +170,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     const identity = await authorized(req);
     if (!identity) throw unauthorized();
     const { client, actor } = identity;
+    if (path === '/admin/api/quotes' || path.startsWith('/admin/api/quotes/')) return quotes.admin(req, res, path, client, json);
     if (path === '/admin/api/push' && req.method === 'GET') {
       return json(res, 200, signaturePush ? await signaturePush.settings(actor) : { available: false });
     }
@@ -289,5 +292,5 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     const message = Object.hasOwn(messages, error.message) ? messages[error.message] : null;
     return json(res, message ? 409 : 503, { message: message || 'הפעולה לא הושלמה. בדקו את החיבור ואת הגדרות מסד הנתונים.' });
   }
-  return { authorized, api, failure, customerSigning: signing.customer, whatsappWebhook: signing.webhook };
+  return { authorized, api, failure, customerSigning: signing.customer, customerQuote: quotes.customer, whatsappWebhook: signing.webhook };
 }

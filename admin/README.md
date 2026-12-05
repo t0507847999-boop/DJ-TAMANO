@@ -292,3 +292,21 @@ contract is awaiting supplier signature. There are no scheduled reminders or
 automatic retries of uncertain deliveries. Verify on your phone with a
 fictional contract and the screen locked.
 
+### Wedding quotes
+
+Apply migration `202612050011_wedding_quotes.sql` to enable the Quotes tab. It
+creates additional tables and functions and does not change existing records.
+Create a wedding event and open **Quotes → New quote**. The approved two-page
+layout has editable content, totals and deposit percentage. Save to preview the
+current revision or download the A4 PDF. Chromium is installed in the existing
+Render container for that PDF. The manager can share the PDF using the system
+share menu or download it and attach it manually in WhatsApp.
+
+Issue a personal link to let the couple review and approve the quote. A link
+expires after 14 days. Editing a sent quote or issuing a new link invalidates
+the previous link. Approval locks the proposal and can notify the device already
+enrolled for Web Push. Converting creates one editable contract linked to the
+wedding event, with the approved price and deposit. The contract uses the existing
+legal template and signing workflow. Preview and PDF never include the internal
+customer phone or email fields.
+
