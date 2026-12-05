@@ -251,5 +251,22 @@ recently signed contracts and events in the next seven days. It refreshes alerts
 while open. On a signed contract, prepare the PDF and open the system share sheet;
 choose WhatsApp if installed and available. On browsers without PDF file sharing,
 download the PDF and attach it to the prefilled WhatsApp message manually.
-No new Render service, environment variable or Supabase migration is required.
+No new Render service or environment variable is required.
+
+### Recycle contracts and events
+
+Apply migration `202612050010_recycle_records.sql` after 009 in Supabase. It adds
+administrator-only recycle markers and RPCs. It does not delete existing records.
+The app only shows the recycle controls after the migration is available.
+Contracts and events move to the recycle bin and can be restored independently.
+Moving a contract revokes every prior signing link, including consumed links used
+for customer downloads. Restoring the contract preserves the signatures and PDF
+but does not reactivate old links. An unsigned draft can get a new link after
+restoration if the existing signing flow permits it. Managers can open and
+download the original signed archive from the recycle bin.
+
+Moving an event only removes it from the active event list, calendar and reminders.
+When linked contracts exist, the app requests explicit confirmation and keeps all
+linked contracts and payments. Recycled contracts are excluded from active balances
+and new payment entry, while historical payments remain visible.
 

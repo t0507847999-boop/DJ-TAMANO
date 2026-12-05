@@ -2,11 +2,12 @@ import { auth, repository, dateKey, kinds, statuses } from './runtime.mjs';
 import { app, brand, escape, money, displayDate, contractDetails } from './ui.mjs';
 import { signingStatus, signingLabel } from './sign/status.mjs';
 import { connectInstall, installHelp } from './pwa.mjs';
+import { recycleButton, restoreButton, confirmRecycle } from './recycle.mjs';
 
 const pages = {
   dashboard: ['סקירה כללית', '⌂'], customers: ['לקוחות', '♙'], events: ['אירועים', '◇'],
   calendar: ['יומן אירועים', '▦'], contracts: ['חוזים', '▤'],
-  archive: ['ארכיון חתומים', '✓'], payments: ['תשלומים', '₪'],
+  archive: ['ארכיון חתומים', '✓'], payments: ['תשלומים', '₪'], recycle: ['סל המיחזור', '⌫'],
 };
 let data;
 let editing;
@@ -28,6 +29,9 @@ const editButton = id => `<button class="quiet" data-edit="${escape(id)}">ערי
 const signedLink = (contract, label) => `<a class="quiet" href="sign/?contract=${encodeURIComponent(contract.id)}">${label}</a>`;
 const status = value => `<span class="status s${statuses.indexOf(value)}">${escape(value)}</span>`;
 const nameOf = id => data.customers.find(customer => customer.id === id)?.names || '—';
+const trashItems = collection => data.trash?.[collection] || [];
+const allContracts = () => [...data.contracts, ...trashItems('contracts')];
+const trashAction = (collection, id) => data.recycleAvailable ? recycleButton(collection, id) : '';
 const sortedEvents = () => [...data.events].sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 
 function balanceFor(contract) {
@@ -40,7 +44,7 @@ function eventTable(events, editable = false) {
   return table(['לקוחות', 'תאריך', 'סוג אירוע', 'מקום', 'שעות', 'סטטוס', ...(editable ? ['פעולות'] : [])],
     events.map(event => [escape(nameOf(event.customerId)), displayDate(event.date), escape(event.kind),
       escape(event.venue), `<bdi>${escape(event.start)}</bdi>${event.end ? `–<bdi>${escape(event.end)}</bdi>` : ' · ללא הגבלת שעת סיום'}`, status(event.status),
-      ...(editable ? [editButton(event.id)] : [])]));
+      ...(editable ? [editButton(event.id) + ' ' + trashAction('events', event.id)] : [])]));
 }
 
 function alerts() {
@@ -143,8 +147,11 @@ function editor(page) {
   if (page === 'customers') fields = contactFields(item);
   if (page === 'events') fields = select('לקוחות', 'customerId', data.customers.map(c => [c.id, c.names]), item.customerId) +
     eventFields(item) + select('סטטוס', 'status', choices(statuses), item.status || statuses[0]);
-  if (page === 'contracts') fields = select('אירוע מקושר', 'eventId', sortedEvents().map(event =>
-    [event.id, nameOf(event.customerId) + ' · ' + displayDate(event.date)]),
+  const retainedEvent = page === 'contracts' && trashItems('events').find(event => event.id === item.eventId);
+  const eventChoices = page === 'contracts' ? sortedEvents().map(event =>
+    [event.id, nameOf(event.customerId) + ' · ' + displayDate(event.date)]) : [];
+  if (retainedEvent) eventChoices.push([retainedEvent.id, nameOf(retainedEvent.customerId) + ' · אירוע בסל המיחזור']);
+  if (page === 'contracts') fields = select('אירוע מקושר', 'eventId', eventChoices,
     item.eventId || (data.events.length === 1 ? data.events[0].id : '')) + contactFields(item) +
     optionalEmail(item.email) + eventFields(item, true) + price('מחיר כולל (₪)', 'total', item.total, '0.01') + price('מקדמה (₪)', 'deposit', item.deposit ?? 0, 0) +
     '<label>יתרה לאחר מקדמה<output name="remaining">—</output></label>' +
@@ -162,7 +169,8 @@ function editor(page) {
     <form id="editor" class="form-grid">${fields}
     <div class="wide actions"><button class="primary" type="submit">${page === 'contracts' ? 'שמירת חוזה' : 'שמירה'}</button>
     ${page === 'contracts' ? '<button type="button" class="quiet" data-preview>תצוגה מקדימה של החוזה</button>' : ''}
-    <button type="button" class="quiet" data-cancel>ביטול</button></div>
+    <button type="button" class="quiet" data-cancel>ביטול</button>
+    ${item.id && ['events', 'contracts'].includes(page) ? trashAction(page, item.id) : ''}</div>
     <p class="wide error" role="alert"></p></form></section>`;
 }
 
@@ -182,7 +190,7 @@ function archiveTable() {
     ['לקוחות', 'אירוע', 'מחיר כולל', 'יתרה לתשלום', 'חתימת לקוח', 'חתימת ספק', 'פעולות'],
     contracts.map(contract => [escape(contract.names), displayDate(contract.date), money(contract.total),
       money(balanceFor(contract).outstanding), displayDate(contract.customerSignedAt), displayDate(contract.signedAt),
-      signedLink(contract, 'צפייה וייצוא')]))}`;
+      signedLink(contract, 'צפייה וייצוא') + ' ' + trashAction('contracts', contract.id)]))}`;
 }
 
 function archivePanel() {
@@ -207,7 +215,7 @@ function records(page) {
         escape(contract.names), displayDate(contract.date), money(contract.total),
         money(balanceFor(contract).outstanding), `<span class="status">${signingLabel(contract)}</span>`,
         (['cancelled', 'awaiting_supplier'].includes(signingStatus(contract)) ? '' : editButton(contract.id) + ' ') +
-          signedLink(contract, 'תצוגה וחתימה'),
+          signedLink(contract, 'תצוגה וחתימה') + ' ' + trashAction('contracts', contract.id),
       ]));
   }
   return `<h2>יתרות ומקדמות לפי חוזה</h2>${table(['לקוחות', 'תאריך אירוע', 'מקדמה מוסכמת', 'מקדמה שהתקבלה', 'סך שהתקבל', 'יתרה לתשלום'],
@@ -218,9 +226,54 @@ function records(page) {
     }))}
     <h2 class="month-list">היסטוריית תשלומים</h2>${table(['לקוחות', 'סוג תשלום', 'סכום', 'תאריך קבלה'],
       [...data.payments].sort((a, b) => b.date.localeCompare(a.date)).map(payment => [
-        escape(data.contracts.find(contract => contract.id === payment.contractId)?.names),
+        escape(allContracts().find(contract => contract.id === payment.contractId)?.names),
         payment.type === 'deposit' ? 'מקדמה' : 'תשלום יתרה', money(payment.amount), displayDate(payment.date),
       ]))}`;
+}
+
+function recyclePanel() {
+  if (!data.recycleAvailable) return '<p class="notice">סל המיחזור עדיין לא הופעל בשרת.</p>';
+  const rows = [
+    ...trashItems('events').map(event => ({ ...event, names: nameOf(event.customerId), collection: 'events' })),
+    ...trashItems('contracts').map(contract => ({ ...contract, collection: 'contracts' })),
+  ].sort((a, b) => b.recycledAt.localeCompare(a.recycledAt));
+  return `<section class="panel section">${table(['סוג', 'לקוח', 'תאריך האירוע', 'הועבר לסל', 'פעולות'],
+    rows.map(item => [
+      item.collection === 'events' ? 'אירוע' : item.signedAt ? 'חוזה חתום' : 'חוזה',
+      escape(item.names), displayDate(item.date), displayDate(item.recycledAt),
+      (item.collection === 'contracts' ? signedLink(item, 'צפייה') + ' ' : '') + restoreButton(item.collection, item.id),
+    ]))}</section>`;
+}
+
+async function changeRecycle(button, page) {
+  const restore = Boolean(button.dataset.restore);
+  const collection = button.dataset.restore || button.dataset.recycle;
+  const record = (restore ? trashItems(collection) : data[collection]).find(item => item.id === button.dataset.id);
+  if (!record) return;
+  const item = collection === 'events' ? { ...record, names: nameOf(record.customerId) } : record;
+  let linked = collection === 'events' && allContracts().some(contract => contract.eventId === item.id);
+  const error = app.querySelector('#mutation-error');
+  error.textContent = '';
+  button.disabled = true;
+  try {
+    if (!restore && !await confirmRecycle(collection, item, linked)) return;
+    let result = await repository.recycle(collection, item.id, restore ? 'restore' : 'recycle', linked);
+    if (result.status === 'linked') {
+      linked = true;
+      if (!await confirmRecycle(collection, item, linked)) return;
+      result = await repository.recycle(collection, item.id, 'recycle', true);
+    }
+    if (result.status !== 'ok') throw new Error('לא ניתן לעדכן את סל המיחזור.');
+    editing = null;
+    if (location.hash.includes('/')) {
+      history.replaceState(null, '', '#' + page);
+    }
+    await render(restore ? 'הרשומה שוחזרה.' : 'הרשומה הועברה לסל המיחזור.');
+  } catch (failure) {
+    error.textContent = failure.message;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function updateBalance(form) {
@@ -330,12 +383,13 @@ async function render(message = '') {
   const create = { customers: 'לקוח חדש', events: 'אירוע חדש', contracts: 'חוזה חדש', payments: 'רישום תשלום' }[page];
   const action = create ? `<button class="primary" data-new>＋ ${create}</button>` : '';
   const content = page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
-    page === 'archive' ? archivePanel() : editor(page) + `<section class="panel section">${records(page)}</section>`;
+    page === 'archive' ? archivePanel() : page === 'recycle' ? recyclePanel() : editor(page) + `<section class="panel section">${records(page)}</section>`;
   const navLink = (key, label, icon) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i><span>${label}</span></a>`;
   const mobile = [['dashboard', 'בית'], ['calendar', 'יומן'], ['customers', 'לקוחות'], ['contracts', 'חוזים']];
-  const more = ['events', 'archive', 'payments'];
+  const more = ['events', 'archive', 'payments', ...(data.recycleAvailable ? ['recycle'] : [])];
   app.innerHTML = `<div class="shell"><aside class="sidebar">${brand}<nav aria-label="ניווט ניהול">
-    ${Object.entries(pages).map(([key, [label, icon]]) => navLink(key, label, icon)).join('')}
+    ${Object.entries(pages).filter(([key]) => key !== 'recycle' || data.recycleAvailable)
+      .map(([key, [label, icon]]) => navLink(key, label, icon)).join('')}
     </nav><button class="quiet logout" id="logout">יציאה</button></aside>
     <nav class="mobile-nav" aria-label="ניווט מהיר">
       ${mobile.map(([key, label]) => navLink(key, label, pages[key][1])).join('')}
@@ -344,7 +398,12 @@ async function render(message = '') {
     <div class="workspace"><div class="topbar"><span>מערכת ניהול פרטית</span>
       <button class="quiet" type="button" data-install aria-expanded="false" hidden>התקנה במכשיר</button></div>${installHelp}
     <header class="page-head"><div><h1>${pages[page][0]}</h1>${page === 'dashboard' ? '<p>תמונת מצב של האירועים, החוזים והתשלומים.</p>' : ''}</div>${action}</header>
+    <p class="error" id="mutation-error" role="alert"></p>
     ${message ? `<p class="notice" role="status">${escape(message)}</p>` : ''}${content}</div></div>`;
+  app.onclick = event => {
+    const button = event.target.closest('[data-recycle], [data-restore]');
+    if (button && !button.disabled) void changeRecycle(button, page);
+  };
   connectInstall(app);
   app.querySelectorAll('.mobile-nav details a').forEach(link => {
     link.addEventListener('click', () => { link.closest('details').open = false; });

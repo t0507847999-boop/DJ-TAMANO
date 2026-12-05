@@ -47,7 +47,14 @@ small, .muted, .boot { color: var(--muted); }
 .legal-preview { border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
 .legal-preview summary { cursor: pointer; font-weight: 600; }
 #contract-preview { width: min(92vw, 740px); max-height: 85dvh; overflow: auto; color: var(--text); padding: 1.25rem; }
-#contract-preview::backdrop { background: #000b; }
+#contract-preview::backdrop, .recycle-dialog::backdrop { background: #000b; }
+.recycle-dialog { width: min(calc(100% - 2rem), 470px); color: var(--text); padding: 1.3rem; }
+.recycle-dialog .actions { justify-content: flex-end; }
+button.danger { color: var(--accent); }
+button.danger, [data-restore], .recycle-dialog button { min-height: 44px; }
+button.danger span { margin-inline-end: .35em; }
+#mutation-error:empty { display: none; }
+td:has([data-recycle]) { white-space: normal; min-width: 9rem; }
 .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
 .sidebar { padding: 1.4rem 1rem; background: #151517; border-inline-end: 1px solid var(--line); display: flex;
   flex-direction: column; gap: 2rem; position: sticky; top: 0; height: 100dvh; overflow: auto; }

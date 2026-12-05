@@ -39,6 +39,9 @@ export const repository = {
   },
   async save(collection, record) { return (await request('records/' + collection, record)).json(); },
   async addPayment(payment) { await request('records/payments', payment); },
+  async recycle(collection, id, action, allowLinks = false) {
+    return (await request('recycle/' + collection + '/' + encodeURIComponent(id), { action, allowLinks })).json();
+  },
   async contract(id) { return (await request('contracts/' + encodeURIComponent(id))).json(); },
   async downloadPdf(id) { return (await request('contracts/' + encodeURIComponent(id) + '/pdf?download=1')).blob(); },
   async printPages(id) { return (await request('contracts/' + encodeURIComponent(id) + '/print')).json(); },

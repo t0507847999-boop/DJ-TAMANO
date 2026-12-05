@@ -3,6 +3,7 @@ import { app, brand, contractDetails, displayDate, escape } from '../ui.mjs';
 import { signingStatus, signingLabel } from './status.mjs';
 import { signatureFields, signaturePad } from './pad.mjs';
 import '../pwa.mjs';
+import { recycleButton, restoreButton, confirmRecycle } from '../recycle.mjs';
 
 const deliveryLabels = {
   no_consent: 'לא ניתנה הסכמה לשליחה בוואטסאפ.',
@@ -84,6 +85,10 @@ function connectShare(id) {
 
 function signingPanel(contract) {
   const state = signingStatus(contract);
+  if (contract.recycledAt) return `<section class="panel section screen-only">
+    <h2>החוזה בסל המיחזור</h2>
+    ${contract.signedAt ? `<a class="quiet" href="/admin/api/contracts/${encodeURIComponent(contract.id)}/pdf?download=1">הורדת ה־PDF החתום המקורי</a>` : ''}
+    </section>`;
   if (state === 'signed') return deliveryPanel(contract);
   if (state === 'cancelled') return '';
   if (!contract.signingTest && !contract.signingManual) {
@@ -164,7 +169,7 @@ async function render() {
   const id = new URLSearchParams(location.search).get('contract');
   if (!id) throw new Error('מזהה החוזה חסר.');
   const contract = await repository.contract(id);
-  const archive = contract.signedAt ? 'archive' : 'contracts';
+  const archive = contract.recycledAt ? 'recycle' : contract.signedAt ? 'archive' : 'contracts';
   const pdfUrl = '/admin/api/contracts/' + encodeURIComponent(id) + '/pdf';
   app.innerHTML = `<div class="sign-layout"><div class="section-head screen-only">
     <a href="/admin/#${archive}">חזרה לאזור הניהול</a>
@@ -172,6 +177,7 @@ async function render() {
     <a class="quiet" href="${pdfUrl}" target="_blank" rel="noopener">תצוגה מקדימה של החוזה המלא</a>
     ${contract.signedAt ? '' : '<button class="quiet" id="download">הורדת חוזה PDF</button>'}
     <button class="quiet" id="print">הדפסת חוזה</button>
+    ${contract.recycleAvailable ? (contract.recycledAt ? restoreButton('contracts', id) : recycleButton('contracts', id)) : ''}
     </div><p class="error screen-only" role="alert"></p>
     <article class="panel section contract">${brand}<h1>פרטי החוזה במערכת</h1>
     ${contract.templateVersion ? `<p class="muted">גרסת תבנית: ${escape(contract.templateVersion)}</p>` : ''}
@@ -183,6 +189,23 @@ async function render() {
     </article>${signingPanel(contract)}</div>`;
   connectSigning(id);
   connectShare(id);
+  const recycle = app.querySelector('[data-recycle], [data-restore]');
+  if (recycle) recycle.onclick = async () => {
+    const restore = Boolean(contract.recycledAt);
+    const failure = app.querySelector('.error');
+    recycle.disabled = true;
+    failure.textContent = '';
+    try {
+      if (!restore && !await confirmRecycle('contracts', contract)) return;
+      const result = await repository.recycle('contracts', id, restore ? 'restore' : 'recycle');
+      if (result.status !== 'ok') throw new Error('לא ניתן לעדכן את סל המיחזור.');
+      await render();
+    } catch (error) {
+      failure.textContent = error.message;
+    } finally {
+      recycle.disabled = false;
+    }
+  };
   const download = app.querySelector('#download');
   const print = app.querySelector('#print');
   print.onclick = async () => {

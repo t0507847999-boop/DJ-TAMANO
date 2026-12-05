@@ -9,6 +9,7 @@ const fields = {
   payments: { contractId: 'contract_id', type: 'kind', amount: 'amount', date: 'received_on' },
 };
 
+const missingRelation = error => ['42P01', 'PGRST205'].includes(error?.code);
 const balanceFields = 'contract_id,agreed_deposit,deposit_received,total_received,outstanding';
 
 export function checked({ data, error }) {
@@ -39,10 +40,12 @@ export function repositoryFor(client) {
     }
     return values;
   }
-  async function readRows(collection, columns, idColumn = 'id') {
+  async function readRows(collection, columns, idColumn = 'id', optional = false) {
     const records = [];
     for (let start = 0; ; start += 200) {
-      const page = checked(await client.from(collection).select(columns).order(idColumn).range(start, start + 199));
+      const result = await client.from(collection).select(columns).order(idColumn).range(start, start + 199);
+      if (optional && missingRelation(result.error)) return null;
+      const page = checked(result);
       records.push(...page);
       if (page.length < 200) return records;
     }
@@ -64,19 +67,41 @@ export function repositoryFor(client) {
       return row && { version: row.version, terms: row.legal_terms, hash: row.pdf_sha256, path: row.pdf_path };
     },
     async snapshot() {
-      const [entries, balances] = await Promise.all([
+      const [entries, balances, recycledEvents, recycledContracts] = await Promise.all([
         Promise.all(Object.entries(fields).map(async ([collection, mapping]) => {
           const rows = await readRows(collection, ['id', ...Object.values(mapping)].join(','));
           return [collection, rows.map(row => fromRow(collection, row))];
         })),
         readRows('contract_balances', balanceFields, 'contract_id'),
+        readRows('crm_recycled_events', 'id,recycled_at', 'id', true),
+        readRows('crm_recycled_contracts', 'id,recycled_at', 'id', true),
       ]);
-      return { ...Object.fromEntries(entries), balances: balances.map(row => [row.contract_id, {
+      const items = Object.fromEntries(entries);
+      const trash = { events: [], contracts: [] };
+      for (const [collection, recycled] of [['events', recycledEvents], ['contracts', recycledContracts]]) {
+        const dates = new Map((recycled || []).map(item => [item.id, item.recycled_at]));
+        trash[collection] = items[collection].filter(item => dates.has(item.id))
+          .map(item => ({ ...item, recycledAt: dates.get(item.id) }));
+        items[collection] = items[collection].filter(item => !dates.has(item.id));
+      }
+      const activeIds = new Set(items.contracts.map(item => item.id));
+      return { ...items, trash, recycleAvailable: Boolean(recycledEvents && recycledContracts),
+        balances: balances.filter(row => activeIds.has(row.contract_id)).map(row => [row.contract_id, {
         agreedDeposit: row.agreed_deposit,
         depositReceived: row.deposit_received,
         totalReceived: row.total_received,
         outstanding: row.outstanding,
       }]) };
+    },
+    async recycle(collection, id, restore, allowLinks) {
+      return checked(await client.rpc('crm_recycle_record', {
+        p_kind: collection, p_id: id, p_restore: restore, p_allow_links: allowLinks,
+      }));
+    },
+    async recycleState(id) {
+      const result = await client.from('crm_recycled_contracts').select('recycled_at').eq('id', id).maybeSingle();
+      if (missingRelation(result.error)) return { recycleAvailable: false, recycledAt: null };
+      return { recycleAvailable: true, recycledAt: checked(result)?.recycled_at ?? null };
     },
     async save(collection, record) {
       const table = client.from(collection);

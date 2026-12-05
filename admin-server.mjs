@@ -189,6 +189,14 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     if (req.method === 'POST' && signingPath && validId(signingPath[2])) {
       return signing.admin(req, res, signingPath[1], signingPath[2], actor, repository, json);
     }
+    const recyclePath = /^\/admin\/api\/recycle\/(events|contracts)\/([a-f\d-]{36})$/i.exec(path);
+    if (recyclePath && req.method === 'POST' && validId(recyclePath[2])) {
+      const { action, allowLinks } = await readJson(req);
+      if (!['restore', 'recycle'].includes(action)) throw invalid();
+      const status = await repository.recycle(recyclePath[1], recyclePath[2], action === 'restore', allowLinks === true);
+      if (status === 'missing') throw new HttpError(404, 'הרשומה לא נמצאה.');
+      return json(res, 200, { status });
+    }
     const records = /^\/admin\/api\/records\/(customers|events|contracts|payments)$/.exec(path);
     if (records && req.method === 'POST') {
       const collection = records[1];
@@ -218,7 +226,8 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
       if (!contract) throw new HttpError(404, 'המסמך לא נמצא.');
       if (!document[2]) {
         const states = await signingStates(client);
-        return json(res, 200, { ...contract, ...states.get(contract.id), signingTest: signing.canTest(contract),
+        const recycle = await repository.recycleState(contract.id);
+        return json(res, 200, { ...contract, ...states.get(contract.id), ...recycle, signingTest: signing.canTest(contract),
           signingManual: signing.canManual(contract), whatsappEnabled: signing.deliveryEnabled,
           whatsappDelivery: contract.signedAt ? await signing.deliveryStatus(client, contract.id) : null,
           signedWhatsAppUrl: contract.signedAt ? signedContractWhatsAppUrl(contract.phone) : null });
@@ -253,6 +262,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
       'Payment exceeds the outstanding balance or deposit': 'התשלום חורג מהיתרה או מהמקדמה שנותרה.',
       'Contract amounts cannot be less than payments received': 'הסכום נמוך מהתשלומים שכבר התקבלו.',
       'Signed contract is immutable': 'החוזה החתום נעול לעריכה.',
+      RECYCLE_LOCK: 'הרשומה בסל המיחזור. יש לשחזר אותה לפני עריכה או רישום תשלום.',
       SIGN_ACCESS: 'החוזה נעול לעריכה לאחר אישור הלקוח או ביטולו.',
       'Official contract template is unavailable': 'תבנית החוזה הרשמית עדיין אינה זמינה.',
       PDF_FIELD_OVERFLOW: 'אחד משדות החוזה ארוך מדי עבור התבנית. יש לקצר אותו לפני הפקת ה־PDF.',

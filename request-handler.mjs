@@ -13,7 +13,7 @@ const types = {
 const staticAdmin = new Set(['admin/admin.css', 'admin/app.mjs', 'admin/data.mjs',
   'admin/runtime.mjs', 'admin/ui.mjs', 'admin/sign/sign.mjs', 'admin/login.mjs',
   'admin/sign/status.mjs', 'admin/sign/pad.mjs', 'admin/sign/customer.mjs',
-  'admin/pwa.mjs', 'admin/sw.mjs', 'admin/manifest.webmanifest',
+  'admin/pwa.mjs', 'admin/sw.mjs', 'admin/recycle.mjs', 'admin/manifest.webmanifest',
   'admin/icon-180.png', 'admin/icon-192.png', 'admin/icon-512.png']);
 const protectedPages = new Map([
   ['/admin', 'admin/index.html'], ['/admin/', 'admin/index.html'], ['/admin/index.html', 'admin/index.html'],
