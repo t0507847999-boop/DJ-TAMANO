@@ -1,4 +1,10 @@
 export const app = document.querySelector('#app');
+export function table(headers, rows) {
+  if (!rows.length) return '<p class="empty">אין רשומות להצגה.</p>';
+  return `<div class="scroll-table" tabindex="0" role="region" aria-label="טבלת נתונים"><table><thead><tr>${headers.map(label =>
+    `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(row =>
+    '<tr>' + row.map(cell => `<td>${cell}</td>`).join('') + '</tr>').join('')}</tbody></table></div>`;
+}
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]));

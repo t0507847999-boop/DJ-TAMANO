@@ -7,6 +7,8 @@ import { createSigning } from './signing-server.mjs';
 import { signedContractWhatsAppUrl } from './whatsapp-server.mjs';
 import { createSignaturePush, normalizeSubscription } from './push-server.mjs';
 import { createQuotes } from './quote-server.mjs';
+import { createReceipts } from './receipt-server.mjs';
+import { createLinkedReceipts, linkedReceiptsEnabled } from './linked-receipt-server.mjs';
 import { kinds, statuses } from './admin/data.mjs';
 
 const cookieName = 'tamano_admin';
@@ -82,6 +84,8 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
   const draftWriter = service?.storage.from('tamano-contract-drafts') || null;
   const signaturePush = createSignaturePush({ redis, service, origin });
   const quotes = createQuotes({ service, origin, signaturePush, redis, HttpError, readJson });
+  const receipts = createReceipts({ HttpError, readJson });
+  const linkedReceipts = createLinkedReceipts({ HttpError, readJson, origin });
   const signing = createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer, whatsappWorker, signaturePush });
   const setCookie = (res, value, lifetime) => res.setHeader('Set-Cookie',
     `${cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/admin; Max-Age=${lifetime}${origin.startsWith('https:') ? '; Secure' : ''}`);
@@ -170,6 +174,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     const identity = await authorized(req);
     if (!identity) throw unauthorized();
     const { client, actor } = identity;
+    if (/^\/admin\/api\/receipt-examples(?:\/|$)/.test(path)) return receipts(req, res, path, client, json);
     if (path === '/admin/api/quotes' || path.startsWith('/admin/api/quotes/')) return quotes.admin(req, res, path, client, json);
     if (path === '/admin/api/push' && req.method === 'GET') {
       return json(res, 200, signaturePush ? await signaturePush.settings(actor) : { available: false });
@@ -187,6 +192,9 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
       return json(res, 200, { ok: true });
     }
     const repository = repositoryFor(client);
+    if (/^\/admin\/api\/receipts(?:\/|$)/.test(path)) {
+      return linkedReceipts.route(req, res, path, client, repository, json);
+    }
     if (path === '/admin/api/templates/wedding/terms' && req.method === 'GET') {
       const template = await repository.template();
       if (!template) throw new HttpError(503, 'תבנית החוזה הרשמית עדיין אינה זמינה.');
@@ -201,6 +209,8 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     }
     if (path === '/admin/api/snapshot' && req.method === 'GET') {
       const snapshot = await repository.snapshot();
+      snapshot.receiptExamplesAvailable = process.env.RECEIPT_EXAMPLES_ENABLED === 'true';
+      snapshot.receiptWorkspaceAvailable = linkedReceiptsEnabled();
       const signing = await signingStates(client);
       for (const contract of snapshot.contracts) Object.assign(contract, signing.get(contract.id));
       return json(res, 200, snapshot);
@@ -224,6 +234,9 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
       if (!validRecord(collection, record)) throw invalid();
       if (collection === 'contracts' && record.end) {
         throw new HttpError(400, 'תנאי החוזה הרשמי קובעים שאין הגבלת שעת סיום.');
+      }
+      if (collection === 'payments' && linkedReceiptsEnabled()) {
+        return json(res, 200, { ok: true, id: await linkedReceipts.addPayment(client, record) });
       }
       if (collection === 'payments') await repository.addPayment(record);
       else {

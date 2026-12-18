@@ -13,6 +13,11 @@
 !push-server.mjs
 !quote-server.mjs
 !quote-document.mjs
+!receipt-server.mjs
+!receipt-document.mjs
+!receipt-money.mjs
+!linked-receipt-server.mjs
+!receipt-reports.mjs
 !admin/
 admin/**
 !admin/*.html

@@ -12,6 +12,7 @@ const types = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 const staticAdmin = new Set(['admin/admin.css', 'admin/app.mjs', 'admin/data.mjs',
+  'admin/receipt-ui.mjs', 'admin/linked-receipt-ui.mjs',
   'admin/runtime.mjs', 'admin/ui.mjs', 'admin/sign/sign.mjs', 'admin/login.mjs',
   'admin/sign/status.mjs', 'admin/sign/pad.mjs', 'admin/sign/customer.mjs',
   'admin/pwa.mjs', 'admin/sw.mjs', 'admin/recycle.mjs', 'admin/push-settings.mjs',
