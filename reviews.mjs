@@ -17,7 +17,12 @@ export function reviews({service,origin,signaturePush,readJson,secret}) {
   return async (req,res,path,json)=>{
     const fail=()=>json(res,409,{message:'הקישור אינו תקף או שהפעולה כבר בוצעה.'});
     if(!service) return json(res,503,{message:'השירות אינו זמין'});
-    if(path==='/admin/feed') return json(res,404,{});
+    if(path==='/admin/feed'){
+      if(req.method!=='GET') return json(res,405,{});
+      res.setHeader('Access-Control-Allow-Origin','https://dj-tamano.vercel.app');
+      res.setHeader('Cache-Control','no-store');
+      return json(res,200,await call('feed'));
+    }
     if(path==='/admin/api/reviews' && req.method==='GET') return json(res,200,await call('list'));
     if(req.method!=='POST'||req.headers.origin!==origin) return fail();
     const {op,id,customer,token,body,consent,approved,visible,position}=await readJson(req);
@@ -34,7 +39,7 @@ export function reviews({service,origin,signaturePush,readJson,secret}) {
       if(await call(op,{id,customer,digest:hash(key)})) return json(res,200,{url:origin+'/admin/thanks.html#'+key});
     }
     if(op==='sent' && await call(op,{id})) return json(res,200,{ok:true});
-    if(op==='manage' && typeof approved==='boolean' && visible===false && Number.isSafeInteger(position)
+    if(op==='manage' && typeof approved==='boolean' && typeof visible==='boolean' && (!visible||approved) && Number.isSafeInteger(position)
       && await call(op,{id,approved,visible,position})) return json(res,200,{ok:true});
     return fail();
   };

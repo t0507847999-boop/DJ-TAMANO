@@ -75,8 +75,7 @@ export function createHandler({ origin, hosted = false, redis, signingMode, pdfR
       try { return await admin.customerSigning(req, res, path.slice('/sign/api/'.length), json); }
       catch (error) { return admin.failure(res, error, json); }
     }
-    if (path==='/admin/feed') return json(res,404,{});
-    if (path==='/admin/feedback') {
+    if (path==='/admin/feed'||path==='/admin/feedback') {
       try {return await admin.reviewRoute(req,res,path,json)}
       catch(error){return admin.failure(res,error,json)}
     }

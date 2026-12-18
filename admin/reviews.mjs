@@ -41,7 +41,7 @@ export async function mountReviews(root,page,data){
   const label=document.createElement('label');label.className='wide';label.textContent='המלצה במקום המשפט האישי (לבחירה)';label.append(select);form.prepend(label);
  }
  if(!panel)return;
- panel.innerHTML='<p>ההמלצות נשמרות במערכת בלבד. לאחר אישור אפשר ליצור תמונה.</p>';
+ panel.innerHTML='<p>רק המלצות עם הסכמת הלקוח, אישור שלך וסימון הצגה באתר יפורסמו. בדקו שאין בטקסט פרטים מזהים.</p>';
  const received=rows.filter(r=>r.received&&event(r.id));
  if(!received.length)panel.textContent='עדיין לא התקבלו המלצות';
  for(const r of received){
@@ -50,17 +50,19 @@ export async function mountReviews(root,page,data){
   card.innerHTML=`<header><strong>${escape(customer(e)?.names)} · ${escape(e.kind)} · ${displayDate(e.date)}</strong>
   <small>התקבלה ב־${new Date(r.received).toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem'})}</small></header>
   <blockquote>${escape(r.body)}</blockquote>
-  <small>${r.consent?'אישור לקוח ניתן':'אין אישור לקוח'} · ${r.approved?'מאושרת':'ממתינה לאישור'}</small>`;
+  <small>${r.consent?'אישור לקוח ניתן':'אין אישור לקוח'} · ${r.visible?'מוצגת באתר':r.approved?'מאושרת':'ממתינה לאישור'}</small>`;
   panel.append(card);
   if(!r.consent)continue;
   card.innerHTML+=`<div class="controls">
     <label><input type="checkbox" ${r.approved?'checked':''}>אישור שלי</label>
+    <label><input type="checkbox" ${r.visible?"checked":""}>הצגה באתר</label>
     <button class="quiet">שמירה</button>
     ${r.approved?'<button class="primary">יצירת תמונה</button>':''}</div>`;
-  const a=card.querySelector('input');
+  const [a,v]=card.querySelectorAll('input');
+  a.onchange=()=>{v.disabled=!a.checked;if(!a.checked)v.checked=false};a.onchange();
   card.querySelector('button').onclick=async()=>{
 
-   try{await api({op:'manage',id:r.id,approved:a.checked,visible:false,position:r.position||1});await mountReviews(root,page,data)}
+   try{await api({op:'manage',id:r.id,approved:a.checked,visible:v.checked,position:r.position||1});await mountReviews(root,page,data)}
    catch(err){alert(err.message)}
   };
   if(r.approved)card.querySelector('.primary').onclick=()=>studio(card,r.body);
