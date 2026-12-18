@@ -557,12 +557,31 @@ em { font-style: normal; color: var(--red); }
 }
 .hcard { position: relative; flex: none; }
 .ig-section[hidden] { display: none; }
-.ig-section { padding-block-start: 0; }
-.ig-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(10px,2vw,30px); margin-block-start: 2rem; }
-.ig-grid a { aspect-ratio: 4 / 5; background: var(--bg-2); border-radius: calc(var(--radius) - 6px); overflow: hidden; }
-.ig-grid img { inline-size: 100%; block-size: 100%; object-fit: contain; transition: opacity .3s var(--ease); }
-.ig-grid a:hover img { opacity: .85; }
-@media (max-width: 720px) { .ig-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+.ig-section { --ig-gap: clamp(5px, .55vw, 10px); padding-block: clamp(52px, 7vw, 112px); color: var(--ink); background: var(--bg); }
+.ig-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-block-end: clamp(20px, 2.2vw, 40px); }
+#ig-heading { margin: 0; font: 400 clamp(40px, 5.5vw, 100px)/1.1 Anton, Impact, sans-serif; letter-spacing: -.025em; }
+.ig-profile { display: inline-flex; align-items: center; gap: .65em; padding: .78em 1.25em; border: 1px solid var(--ink); border-radius: 99px; font: 600 clamp(15px, 1.2vw, 20px)/1.2 var(--f-body); transition: background .3s, color .3s; }
+.ig-profile svg { width: 1.2em; height: 1.2em; }
+.ig-profile svg:first-child { color: var(--red); }
+.ig-profile:is(:hover,:focus-visible) { background: var(--ink); color: var(--bg); }
+.ig-grid { display: flex; gap: var(--ig-gap); align-items: start; direction: ltr; }
+.ig-column { display: grid; flex: 1; gap: var(--ig-gap); min-width: 0; }
+.ig-grid a { display: block; position: relative; overflow: hidden; }
+.ig-grid img { width: 100%; height: auto; }
+.ig-grid svg { position: absolute; top: 14px; right: 14px; width: 25px; height: 25px; color: white; filter: drop-shadow(0 1px 4px #0009); opacity: 0; transition: opacity .3s; }
+.ig-grid a:focus-visible svg { opacity: 1; }
+@media (hover: hover) {
+  .ig-grid a:hover svg { opacity: 1; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ig-grid img { transition: transform .85s var(--ease); }
+  .ig-grid a:hover img { transform: scale(1.032); }
+}
+@media (max-width: 720px) {
+  .ig-head { flex-direction: column; }
+  #ig-heading { font-size: 9.7vw; }
+  .ig-profile { font-size: 15px; padding: .65em 1.1em; }
+}
 .hcard__media { position: relative; overflow: hidden; border-radius: calc(var(--radius) - 6px); block-size: 100%; background: var(--bg-2); }
 .hcard__media img { inline-size: 100%; block-size: 100%; object-fit: cover; transform: scale(1.2); will-change: transform; }
 .hcard figcaption {

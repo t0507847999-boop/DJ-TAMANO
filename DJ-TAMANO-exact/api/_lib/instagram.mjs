@@ -85,14 +85,41 @@ export async function renew() {
   }
   return true;
 }
+// Follow only Graph cursors, never an arbitrary URL from a paging response.
+async function* pages(path, fields, token, first) {
+  const seen = new Set();
+  let page = first ?? await graph(path, {fields, limit: 30}, token);
+  while (page) {
+    yield* page.data;
+    const after = page.paging?.cursors?.after;
+    if (!page.paging?.next || !after || seen.has(after)) break;
+    seen.add(after);
+    page = await graph(path, {fields, limit: 30, after}, token);
+  }
+}
+
 export async function media({token,id}) {
-  const result = await graph(id+'/media',{fields:'media_type,media_url,thumbnail_url,permalink,caption',limit:6},token);
-  return result.data.flatMap(item => {
-    const image = item.media_type === 'VIDEO' ? item.thumbnail_url : item.media_url;
-    if (!/^https:\/\/(www\.)?instagram\.com\/(p|reel|tv)\//i.test(item.permalink) ||
-        !/^https:\/\/[\w.-]+\.(cdninstagram\.com|fbcdn\.net)\//i.test(image)) return [];
-    return [{image,link:item.permalink,alt:item.caption?.slice(0,150) || 'DJ TAMANO באינסטגרם'}];
-  });
+  const childFields = 'id,media_type,media_url';
+  const fields = 'id,media_type,media_product_type,media_url,permalink,caption,children.limit(20){' + childFields + '}';
+  const photos = [];
+  const seen = new Set();
+  for await (const post of pages(id+'/media', fields, token)) {
+    if (post.media_product_type === 'REELS' ||
+        !/^https:\/\/(www\.)?instagram\.com\/p\/[\w-]+\/?(?:\?.*)?$/i.test(post.permalink)) continue;
+    const items = post.media_type === 'CAROUSEL_ALBUM'
+      ? pages(post.id+'/children', childFields, token, post.children)
+      : [post];
+    for await (const item of items) {
+      const image = item.media_url;
+      if (item.media_type !== 'IMAGE' || !/^https:\/\/[\w.-]+\.(cdninstagram\.com|fbcdn\.net)\//i.test(image)) continue;
+      const key = item.id || image;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      photos.push({image, link:post.permalink, alt:post.caption?.slice(0,150) || 'DJ TAMANO באינסטגרם', type:'IMAGE'});
+      if (photos.length === 6) return photos;
+    }
+  }
+  return photos;
 }
 export function headers(res) {
   res.setHeader('Cache-Control','private, no-store');
