@@ -12,6 +12,7 @@
 !whatsapp-server.mjs
 !push-server.mjs
 !reviews.mjs
+!google-calendar-server.mjs
 !quote-server.mjs
 !quote-document.mjs
 !receipt-server.mjs

@@ -11,6 +11,10 @@ RUN npm ci --omit=dev && /opt/pdf/bin/pip install --no-cache-dir -r requirements
 
 COPY *.mjs contract-pdf.py ./
 COPY admin/ ./admin/
+RUN test -f /app/google-calendar-server.mjs \
+    && test -f /app/admin/google-calendar.mjs \
+    && node --check /app/server.mjs \
+    && node -e "Promise.all([import('./request-handler.mjs'), import('./admin-server.mjs'), import('./google-calendar-server.mjs')]).then(() => console.log('Docker build module check passed'))"
 ENV NODE_ENV=production TAMANO_PYTHON=/opt/pdf/bin/python TAMANO_QUOTE_CHROMIUM=/usr/bin/chromium
 USER node
 EXPOSE 10000
