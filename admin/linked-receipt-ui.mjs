@@ -25,6 +25,9 @@ function reportMarkup(report) {
     ${table(['היום', 'החודש', 'השנה'], [[money(report.daily), money(report.monthly), money(report.yearly)]])}
     ${groups('הכנסות לפי סוג אירוע', report.byEvent)}
     ${groups('הכנסות לפי אמצעי תשלום', report.byMethod, key => receiptMethods[key] || receiptMethods.unknown)}
+    <h3>תשלומים ללא חוזה</h3>
+    ${table(['לקוח', 'תאריך', 'אמצעי תשלום', 'סכום'], report.payments.filter(p => p.customerId).map(p =>
+      [escape(p.customer), escape(p.date), escape(receiptMethods[p.method]), money(p.amount)]))}
     <h3>יתרות פתוחות</h3>
     ${table(['לקוח', 'חוזה', 'עסקה', 'שולם', 'יתרה'], report.open.map(row =>
       [escape(row.customer), escape(row.contract), money(row.total), money(row.paid), money(row.outstanding)]))}

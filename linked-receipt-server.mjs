@@ -21,7 +21,7 @@ export function createLinkedReceipts({ HttpError, readJson, origin }) {
       RECEIPT_ADJUSTMENT_INPUT: [400, 'יש לבחור קבלה שהונפקה ולהזין סיבה.'],
       RECEIPT_REVERSAL_REQUIRED: [409, 'יש להכין תחילה טיוטת ביטול לקבלה המקורית.'],
       PAYMENT_REQUEST_CONFLICT: [409, 'בקשת הרישום כבר שימשה לתשלום אחר.'],
-      PAYMENT_POSSIBLE_DUPLICATE: [409, 'תשלום תואם כבר נרשם לאותו חוזה. יש לבדוק את ההיסטוריה ולהזין אסמכתה אם מדובר בתשלום נפרד.'],
+      PAYMENT_POSSIBLE_DUPLICATE: [409, 'תשלום תואם כבר נרשם לשיוך שנבחר. יש לבדוק את ההיסטוריה ולהזין אסמכתה אם מדובר בתשלום נפרד.'],
       '23505': [409, 'אסמכתת התשלום כבר רשומה במערכת.'],
     };
     const mapped = errors[error.message] || errors[error.code];
@@ -69,8 +69,10 @@ export function createLinkedReceipts({ HttpError, readJson, origin }) {
       }
       cheque = { number: chequeNumber.trim(), bank: chequeBank.trim(), due: chequeDue };
     }
-    return checked(await client.rpc('crm_record_payment_once', {
-      p_request: requestId, p_contract: record.contractId, p_kind: record.type, p_amount: record.amount,
+    return checked(await client.rpc('crm_record_targeted_payment', {
+      p_request: requestId, p_contract: record.contractId ?? null,
+      p_customer: record.customerId ?? null, p_notes: record.notes?.trim() || null,
+      p_kind: record.type, p_amount: record.amount,
       p_date: record.date, p_method: method, p_reference: reference?.trim() || null, p_cheque: cheque,
     }));
   }
@@ -113,10 +115,7 @@ export function createLinkedReceipts({ HttpError, readJson, origin }) {
           'Content-Disposition': 'attachment; filename="DJ-TAMANO-receipts.zip"' });
         return res.end(Buffer.from(zipSync(files, { level: 0 })));
       }
-      const [snapshot, methods] = await Promise.all([
-        repository.snapshot(), all(() => client.from('crm_payment_details').select('payment_id,method').order('payment_id')),
-      ]);
-      const report = financialReport(snapshot, methods, today);
+      const report = financialReport(await repository.snapshot(), today);
       if (suffix === '/report') return json(res, 200, report);
       const file = accountantWorkbook(report, await list(), from, through);
       res.writeHead(200, { 'Content-Type': 'application/vnd.ms-excel; charset=utf-8', 'Cache-Control': 'no-store',

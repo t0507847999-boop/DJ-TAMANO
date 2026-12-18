@@ -199,12 +199,16 @@ function editor(page) {
     <p class="prewrap">${escape(data.template.terms)}</p></details>` +
     textarea('הערות ותנאים מיוחדים', 'notes', item.notes, 'maxlength="12000"') +
     '<dialog id="contract-preview" class="panel" aria-labelledby="preview-title"><h2 id="preview-title">תצוגה מקדימה של החוזה</h2><div data-preview-content></div><button type="button" class="quiet" data-close-preview>סגירה</button></dialog>';
-  if (page === 'payments') fields = select('חוזה', 'contractId', data.contracts.map(contract =>
-    [contract.id, contract.names + ' · ' + displayDate(contract.date)])) +
-    select('סוג תשלום', 'type', [['deposit', 'מקדמה'], ['balance', 'תשלום יתרה']], 'deposit') +
-    price('סכום (₪)', 'amount', null, '0.01') + field('תאריך קבלה', 'date', today, 'date');
-  if (page === 'payments' && data.receiptWorkspaceAvailable) {
-    fields += select('אמצעי תשלום', 'method', Object.entries(receiptMethods), 'unknown') +
+  if (page === 'payments') {
+    fields = `<label>שיוך תשלום<select data-target><option value="contract">לפי חוזה</option>
+      <option value="customer">לפי לקוח</option></select></label>
+      <label>חיפוש<input type="search" data-payment-search placeholder="שם לקוח או מספר חוזה"></label>
+      <label class="wide"><span data-target-label></span><select required data-recipient></select></label>
+      <div class="wide notice" data-payment-summary role="status"></div>` +
+      select('סוג תשלום', 'type', [['deposit', 'מקדמה'], ['balance', 'תשלום יתרה']], 'deposit') +
+      price('סכום (₪)', 'amount', null, '0.01') + field('תאריך קבלה', 'date', today, 'date') +
+      select('אמצעי תשלום', 'method', Object.entries(receiptMethods), 'unknown') +
+      textarea('הערות', 'notes', '', 'maxlength="2000"') +
       '<label>אסמכתה ייחודית של ספק התשלום (אם קיימת)<input name="reference" maxlength="100"></label>' +
       '<fieldset class="wide" data-cheque-fields disabled hidden><legend>פרטי שיק</legend>' +
       '<label>מספר שיק<input name="chequeNumber" maxlength="30" required></label>' +
@@ -212,6 +216,9 @@ function editor(page) {
       '<label>תאריך פירעון<input name="chequeDue" type="date" required></label></fieldset>';
   }
   if (!fields) return '';
+  if (page === 'customers' && item.id) {
+    fields += `<div class="wide">${customerPayments(paymentsByCustomer().get(item.id))}</div>`;
+  }
   return `<section class="panel section editor"><h2>${item.id ? 'עריכת רשומה' : 'רשומה חדשה'}</h2>
     ${page==='events'&&item.id?'<div data-invite="'+escape(item.id)+'"></div>':''}
     <form id="editor" class="form-grid">${fields}
@@ -257,14 +264,36 @@ function archivePanel() {
 const activeCustomers = () => data.customers.filter(c => !c.recycledAt);
 const normalizeName = value => (value || '').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ').trim();
 const digits = value => (value || '').replace(/\D/g,'');
-function customerPanel(){
+function customerPayments(rows = []) {
+  if (!rows.length) return '';
+  return `<details><summary>תשלומים · ${money(rows.reduce((sum, p) => sum + p.amount, 0))}</summary>
+    ${rows.map(p => `<p>${displayDate(p.date)} · ${money(p.amount)} · ${p.type === 'deposit' ? 'מקדמה' : 'תשלום יתרה'}
+      · ${p.contract ? 'חוזה ' + escape(p.contract.number || displayDate(p.contract.date)) : 'ללא חוזה'}
+      · ${escape(receiptMethods[p.method] || receiptMethods.unknown)}<br>${escape(p.notes || '')}</p>`).join('')}</details>`;
+}
+
+function paymentsByCustomer() {
+  const events = new Map([...data.events, ...trashItems('events')].map(e => [e.id, e.customerId]));
+  const contracts = new Map(allContracts().map(c => [c.id, c]));
+  const history = new Map();
+  for (const payment of [...data.payments].sort((a,b) => b.date.localeCompare(a.date))) {
+    const contract = contracts.get(payment.contractId);
+    const id = payment.customerId ?? events.get(contract?.eventId);
+    if (!history.has(id)) history.set(id, []);
+    history.get(id).push({ ...payment, contract });
+  }
+  return history;
+}
+
+function customerPanel() {
+  const history = paymentsByCustomer();
   return `<div class="customer-search" role="search">
     <input id="customer-query" type="search" aria-label="חיפוש לקוחות" autocomplete="off" placeholder="שם, עסק, טלפון או ח.פ.">
     <button type="button" class="quiet" id="clear-customers">ניקוי</button>
     <span id="customer-count" role="status"></span>
   </div><div class="customer-list">${table(['לקוחות', 'טלפון', 'דוא״ל', 'פעולות'], activeCustomers().map(item =>
     [escape(item.names) + (item.businessName ? '<br>'+escape(item.businessName) : '') +
-      (item.companyNumber ? '<br>ח.פ. '+escape(item.companyNumber) : ''),
+      (item.companyNumber ? '<br>ח.פ. '+escape(item.companyNumber) : '') + customerPayments(history.get(item.id)),
       `<bdi>${escape(item.phone)}</bdi>`, `<bdi>${escape(item.email)}</bdi>`,
       editButton(item.id)+' '+trashAction('customers',item.id)]))}</div>`;
 }
@@ -313,8 +342,8 @@ function records(page) {
     }))}
     <h2 class="month-list">היסטוריית תשלומים</h2>${table(['לקוחות', 'סוג תשלום', 'סכום', 'תאריך קבלה'],
       [...data.payments].sort((a, b) => b.date.localeCompare(a.date)).map(payment => [
-        escape(allContracts().find(contract => contract.id === payment.contractId)?.names),
-        payment.type === 'deposit' ? 'מקדמה' : 'תשלום יתרה', money(payment.amount), displayDate(payment.date) + receiptEntry('payment', payment.id),
+        escape(payment.customerId ? nameOf(payment.customerId) + ' · ללא חוזה' : allContracts().find(contract => contract.id === payment.contractId)?.names),
+        payment.type === 'deposit' ? 'מקדמה' : 'תשלום יתרה', money(payment.amount), displayDate(payment.date) + (payment.contractId ? receiptEntry('payment', payment.id) : ''),
       ]))}`;
 }
 
@@ -395,6 +424,41 @@ function updateBalance(form) {
     ? money(Math.round(total.valueAsNumber * 100) - Math.round((deposit.valueAsNumber || 0) * 100)) : '—';
 }
 
+function connectPayment(form) {
+  const mode = form.querySelector('[data-target]');
+  const search = form.querySelector('[data-payment-search]');
+  const recipient = form.querySelector('[data-recipient]');
+  const summary = form.querySelector('[data-payment-summary]');
+  const events = new Map([...data.events, ...trashItems('events')].map(e => [e.id, e.customerId]));
+  const customerName = c => nameOf(events.get(c.eventId));
+  function describe() {
+    const contract = mode.value === 'contract' && data.contracts.find(c => c.id === recipient.value);
+    if (!contract) {
+      summary.textContent = mode.value === 'customer' ? 'התשלום יירשם ללקוח בלבד, ללא שינוי ביתרות החוזים.' : 'בחרו חוזה להצגת היתרה';
+      return;
+    }
+    const balance = balanceFor(contract);
+    summary.textContent = `${customerName(contract)} · סכום החוזה ${money(contract.total)} · שולם ${money(balance.totalReceived)} · יתרה לתשלום ${money(balance.outstanding)}`;
+  }
+  function filter() {
+    const direct = mode.value === 'customer';
+    recipient.name = direct ? 'customerId' : 'contractId';
+    form.querySelector('[data-target-label]').textContent = direct ? 'לקוח' : 'חוזה';
+    const query = normalizeName(search.value);
+    const options = (direct ? activeCustomers() : data.contracts).map(row => {
+      const label = direct ? [row.names, row.phone] :
+        [row.number, customerName(row), row.names, displayDate(row.date)];
+      return new Option([...new Set(label.filter(Boolean))].join(' · '), row.id);
+    }).filter(option => normalizeName(option.text).includes(query));
+    recipient.replaceChildren(new Option(options.length ? 'בחירה' : 'לא נמצאו תוצאות', ''), ...options);
+    describe();
+  }
+  mode.addEventListener('change', () => { search.value = ''; filter(); });
+  search.addEventListener('input', filter);
+  recipient.addEventListener('change', describe);
+  filter();
+}
+
 function connectForm(page) {
   const form = app.querySelector('#editor');
   if (!form) return;
@@ -425,6 +489,7 @@ function connectForm(page) {
     };
     preview.querySelector('[data-close-preview]').onclick = () => preview.close();
   }
+  if (page === 'payments') connectPayment(form);
   const chequeFields = form.querySelector('[data-cheque-fields]');
   if (chequeFields) {
     form.elements.method.addEventListener('change', () => {
@@ -444,11 +509,9 @@ function connectForm(page) {
       }
       if (page === 'payments') {
         record.amount = Math.round(Number(record.amount) * 100);
-        if (data.receiptWorkspaceAvailable) {
-          const submission = JSON.stringify(record);
-          if (paymentRequest?.submission !== submission) paymentRequest = { submission, id: crypto.randomUUID() };
-          record.requestId = paymentRequest.id;
-        }
+        const submission = JSON.stringify(record);
+        if (paymentRequest?.submission !== submission) paymentRequest = { submission, id: crypto.randomUUID() };
+        record.requestId = paymentRequest.id;
         await repository.addPayment(record);
       } else {
         const isNew = editing === 'new';

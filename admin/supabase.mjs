@@ -7,7 +7,7 @@ const fields = {
     terms: 'terms', templateId: 'template_id', templateVersion: 'template_version', version: 'version',
     number: 'contract_number', agreementDate: 'agreement_date', notes: 'notes', signedAt: 'signed_at',
     signedPdfPath: 'signed_pdf_path', signedPdfHash: 'signed_pdf_sha256' },
-  payments: { contractId: 'contract_id', type: 'kind', amount: 'amount', date: 'received_on' },
+  payments: { customerId: 'customer_id', notes: 'notes', contractId: 'contract_id', type: 'kind', amount: 'amount', date: 'received_on' },
 };
 
 const missingRelation = error => ['42P01', 'PGRST205'].includes(error?.code);
@@ -69,7 +69,7 @@ export function repositoryFor(client) {
       return row && { version: row.version, terms: row.legal_terms, hash: row.pdf_sha256, path: row.pdf_path };
     },
     async snapshot() {
-      const [entries, balances, recycledCustomers, recycledEvents, recycledContracts, recycledQuotes] = await Promise.all([
+      const [entries, balances, recycledCustomers, recycledEvents, recycledContracts, methods, recycledQuotes] = await Promise.all([
         Promise.all(Object.entries(fields).map(async ([collection, mapping]) => {
           const rows = await readRows(collection, ['id', ...Object.values(mapping)].join(','));
           return [collection, rows.map(row => fromRow(collection, row))];
@@ -78,9 +78,12 @@ export function repositoryFor(client) {
         readRows('crm_recycled_customers', 'id,recycled_at'),
         readRows('crm_recycled_events', 'id,recycled_at', 'id', true),
         readRows('crm_recycled_contracts', 'id,recycled_at', 'id', true),
+        readRows('crm_payment_details', 'payment_id,method', 'payment_id'),
         readRows('crm_recycled_quotes', 'id,recycled_at', 'id', true),
       ]);
       const items = Object.fromEntries(entries);
+      const methodByPayment = new Map(methods.map(row => [row.payment_id, row.method]));
+      for (const payment of items.payments) payment.method = methodByPayment.get(payment.id) || 'unknown';
       // Keep the original customer available to linked records.
       const datesByCustomer = new Map(recycledCustomers.map(row => [row.id, row.recycled_at]));
       const customers = [];
@@ -179,9 +182,6 @@ export function repositoryFor(client) {
       if (googleSyncStatus !== undefined) values.google_sync_status = googleSyncStatus;
       if (googleSyncedAt !== undefined) values.google_synced_at = googleSyncedAt;
       checked(await client.from('events').update(values).eq('id', id));
-    },
-    async addPayment(payment) {
-      checked(await client.from('payments').insert(payload('payments', payment)));
     },
     async contract(id) {
       const row = checked(await client.from('contracts').select(['id', ...Object.values(fields.contracts)].join(','))

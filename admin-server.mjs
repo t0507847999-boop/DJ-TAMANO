@@ -35,7 +35,10 @@ const invalid = () => new HttpError(400, 'יש לבדוק את הפרטים שה
 
 function validRecord(collection, item) {
   if (collection === 'payments') {
-    return validId(item.contractId) && ['deposit', 'balance'].includes(item.type) &&
+    return ((validId(item.contractId) && item.customerId == null) ||
+      (validId(item.customerId) && item.contractId == null)) &&
+      (item.notes == null || (typeof item.notes === 'string' && item.notes.length <= 2000)) &&
+      ['deposit', 'balance'].includes(item.type) &&
       validMoney(item.amount) && validDate(item.date);
   }
   if (item.id !== 'new' && !validId(item.id)) return false;
@@ -393,24 +396,20 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
       if (collection === 'contracts' && record.end) {
         throw new HttpError(400, 'תנאי החוזה הרשמי קובעים שאין הגבלת שעת סיום.');
       }
-      if (collection === 'payments' && linkedReceiptsEnabled()) {
+      if (collection === 'payments') {
         return json(res, 200, { ok: true, id: await linkedReceipts.addPayment(client, record) });
       }
-      if (collection === 'payments') await repository.addPayment(record);
-      else {
-        const id = await repository.save(collection, record);
-        if (collection === 'contracts') {
-          try {
-            const contract = await repository.contract(id);
-            const generated = await contractPdf(contract, repository, draftWriter, pdfRenderer);
-            return json(res, 200, { ok: true, id, pdfStatus: generated.stored ? 'stored' : 'download-only' });
-          } catch {
-            return json(res, 200, { ok: true, id, pdfStatus: 'pending' });
-          }
+      const id = await repository.save(collection, record);
+      if (collection === 'contracts') {
+        try {
+          const contract = await repository.contract(id);
+          const generated = await contractPdf(contract, repository, draftWriter, pdfRenderer);
+          return json(res, 200, { ok: true, id, pdfStatus: generated.stored ? 'stored' : 'download-only' });
+        } catch {
+          return json(res, 200, { ok: true, id, pdfStatus: 'pending' });
         }
-        return json(res, 200, { ok: true, id });
       }
-      return json(res, 200, { ok: true });
+      return json(res, 200, { ok: true, id });
     }
     const document = /^\/admin\/api\/contracts\/([a-f\d-]{36})(\/pdf|\/print)?$/i.exec(path);
     if (document && validId(document[1]) && req.method === 'GET') {
