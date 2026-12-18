@@ -302,7 +302,12 @@
       const r = el.getBoundingClientRect();
       if (r.right < -100 || r.left > vw + 100) return;
       const p = (r.left + r.width / 2) / vw - 0.5; // -0.5 … 0.5
-      img.style.transform = `translate3d(${(p * -14).toFixed(2)}%,0,0) scale(1.2)`;
+      // Move the frame for full-length portraits so zoom never crops faces.
+      if (el.classList.contains('hcard--full')) {
+        img.parentElement.style.transform = `translateX(${Math.max(-5, Math.min(5, p * -14))}%)`;
+      } else {
+        img.style.transform = `translate3d(${(p * -14).toFixed(2)}%,0,0) scale(1.2)`;
+      }
     });
   };
   const galTl = gsap.timeline({

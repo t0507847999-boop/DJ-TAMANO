@@ -567,6 +567,8 @@ em { font-style: normal; color: var(--red); }
 .hcard figcaption .lat:first-child { color: var(--red); font-size: .8rem; letter-spacing: .1em; }
 .hcard--tall { block-size: min(58vh, 600px); aspect-ratio: 9 / 16; }
 .hcard--portrait { block-size: min(44vh, 460px); aspect-ratio: 3 / 4; }
+.hcard--full { max-block-size: 100vw; }
+.hcard--full .hcard__media img { object-fit: contain; transform: none; }
 .hcard--land { block-size: min(38vh, 400px); aspect-ratio: 3 / 2; }
 .hcard--low { align-self: flex-end; }
 .hcard--high { align-self: flex-start; }
