@@ -8,7 +8,7 @@
 .thanks p{margin:12px auto;color:#e0dcd5}
 .thanks textarea{box-sizing:border-box;width:100%;resize:vertical;height:146px;background:#101010;border:1px solid #736247;border-radius:15px;color:white;padding:20px;font:inherit;margin-top:16px}
 .thanks textarea::placeholder{color:#c4b7a1}
-.thanks label{display:flex;text-align:right;align-items:start;gap:7px;font-size:14px;color:#ccc;margin:10px 0 22px}
+.thanks small{display:block;text-align:right;font-size:14px;color:#ccc;margin:10px 0 22px}
 .thanks input,.review input{accent-color:#dabc81;width:17px;height:17px;flex:none}
 .thanks button{width:100%;border:0;border-radius:30px;background:linear-gradient(110deg,#c7a363,#f4deb0);padding:15px;cursor:pointer;font:bold 18px Arial}
 .thanks footer{font:italic 23px David,serif;margin-top:28px}

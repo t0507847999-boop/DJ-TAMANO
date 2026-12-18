@@ -7,8 +7,9 @@ form.onsubmit=async e=>{
  form.querySelector('button').disabled=true;
  try{
   const res=await fetch('/admin/feedback',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({body,token,consent:form.querySelector('input').checked})});
+    body:JSON.stringify({body,token,notice:form.querySelector('#notice').textContent})});
   if(res.ok){history.replaceState(null,'',location.pathname);form.hidden=true;status.textContent='תודה מכל הלב, המילים שלכם הגיעו אליי ♡'}
+  else if(res.status===422) status.textContent='נא להסיר מספרי זיהוי ופרטי קשר מההמלצה ולשלוח שוב.';
   else if(res.status===409) status.textContent='הקישור אינו תקף או שכבר התקבלה המלצה.';
   else throw Error();
  }catch{status.textContent='השליחה לא הצליחה. נסו שוב בעוד רגע.'}
