@@ -1,15 +1,18 @@
 import { auth, repository, dateKey, kinds, statuses } from './runtime.mjs';
-import { app, brand, escape, money, displayDate, contractDetails } from './ui.mjs';
+import { app, brand, escape, money, displayDate, contractDetails, table } from './ui.mjs';
 import { signingStatus, signingLabel } from './sign/status.mjs';
 import { connectInstall, installHelp } from './pwa.mjs';
 import { recycleButton, restoreButton, confirmRecycle } from './recycle.mjs';
 import { connectPushSettings, pushSettingsPanel } from './push-settings.mjs';
 import { quotesPage, connectQuotes } from './quote-ui.mjs';
+import { receiptsPage, connectReceipts } from './receipt-ui.mjs';
+import { linkedReceiptsPage, connectLinkedReceipts, receiptMethods } from './linked-receipt-ui.mjs';
 import { managerContractPath } from './contract-route.mjs';
 
 const pages = {
   dashboard: ['סקירה כללית', '⌂'], customers: ['לקוחות', '♙'], events: ['אירועים', '◇'],
   calendar: ['יומן אירועים', '▦'], quotes: ['הצעות מחיר', '▧'], contracts: ['חוזים', '▤'],
+  receipts: ['קבלות', '▤'],
   archive: ['ארכיון חתומים', '✓'], payments: ['תשלומים', '₪'], recycle: ['סל המיחזור', '⌫'], settings: ['הגדרות', '⚙'],
 };
 let data;
@@ -22,12 +25,6 @@ const archive = { query: '', kind: '', balance: '' };
 const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 const shortDate = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'short', year: 'numeric' });
 
-function table(headers, rows) {
-  if (!rows.length) return '<p class="empty">אין רשומות להצגה.</p>';
-  return `<div class="scroll-table" tabindex="0" role="region" aria-label="טבלת נתונים"><table><thead><tr>${headers.map(label =>
-    `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(row =>
-    '<tr>' + row.map(cell => `<td>${cell}</td>`).join('') + '</tr>').join('')}</tbody></table></div>`;
-}
 const editButton = id => `<button class="quiet" data-edit="${escape(id)}">עריכה</button>`;
 const signedLink = (contract, label) => `<a class="quiet" href="sign/?contract=${encodeURIComponent(contract.id)}">${label}</a>`;
 const status = value => `<span class="status s${statuses.indexOf(value)}">${escape(value)}</span>`;
@@ -47,7 +44,12 @@ function eventTable(events, editable = false) {
   return table(['לקוחות', 'תאריך', 'סוג אירוע', 'מקום', 'שעות', 'סטטוס', ...(editable ? ['פעולות'] : [])],
     events.map(event => [escape(nameOf(event.customerId)), displayDate(event.date), escape(event.kind),
       escape(event.venue), `<bdi>${escape(event.start)}</bdi>${event.end ? `–<bdi>${escape(event.end)}</bdi>` : ' · ללא הגבלת שעת סיום'}`, status(event.status),
-      ...(editable ? [editButton(event.id) + ' ' + trashAction('events', event.id)] : [])]));
+      ...(editable ? [editButton(event.id) + ' ' + trashAction('events', event.id) + receiptEntry('event', event.id)] : [])]));
+}
+
+function receiptEntry(source, id) {
+  return data.receiptWorkspaceAvailable && id
+    ? ` <a class="quiet" href="#receipts/${source}-${encodeURIComponent(id)}">הפקת קבלה</a>` : '';
 }
 
 function alerts() {
@@ -167,13 +169,22 @@ function editor(page) {
     [contract.id, contract.names + ' · ' + displayDate(contract.date)])) +
     select('סוג תשלום', 'type', [['deposit', 'מקדמה'], ['balance', 'תשלום יתרה']], 'deposit') +
     price('סכום (₪)', 'amount', null, '0.01') + field('תאריך קבלה', 'date', today, 'date');
+  if (page === 'payments' && data.receiptWorkspaceAvailable) {
+    fields += select('אמצעי תשלום', 'method', Object.entries(receiptMethods), 'unknown') +
+      '<label>אסמכתה ייחודית של ספק התשלום (אם קיימת)<input name="reference" maxlength="100"></label>' +
+      '<fieldset class="wide" data-cheque-fields disabled hidden><legend>פרטי שיק</legend>' +
+      '<label>מספר שיק<input name="chequeNumber" maxlength="30" required></label>' +
+      '<label>שם הבנק<input name="chequeBank" maxlength="100" required></label>' +
+      '<label>תאריך פירעון<input name="chequeDue" type="date" required></label></fieldset>';
+  }
   if (!fields) return '';
   return `<section class="panel section editor"><h2>${item.id ? 'עריכת רשומה' : 'רשומה חדשה'}</h2>
     <form id="editor" class="form-grid">${fields}
     <div class="wide actions"><button class="primary" type="submit">${page === 'contracts' ? 'שמירת חוזה' : 'שמירה'}</button>
     ${page === 'contracts' ? '<button type="button" class="quiet" data-preview>תצוגה מקדימה של החוזה</button>' : ''}
     <button type="button" class="quiet" data-cancel>ביטול</button>
-    ${item.id && ['events', 'contracts'].includes(page) ? trashAction(page, item.id) : ''}</div>
+    ${item.id && ['events', 'contracts'].includes(page) ? trashAction(page, item.id) : ''}
+    ${page === 'events' ? receiptEntry('event', item.id) : ''}</div>
     <p class="wide error" role="alert"></p></form></section>`;
 }
 
@@ -230,7 +241,7 @@ function records(page) {
     <h2 class="month-list">היסטוריית תשלומים</h2>${table(['לקוחות', 'סוג תשלום', 'סכום', 'תאריך קבלה'],
       [...data.payments].sort((a, b) => b.date.localeCompare(a.date)).map(payment => [
         escape(allContracts().find(contract => contract.id === payment.contractId)?.names),
-        payment.type === 'deposit' ? 'מקדמה' : 'תשלום יתרה', money(payment.amount), displayDate(payment.date),
+        payment.type === 'deposit' ? 'מקדמה' : 'תשלום יתרה', money(payment.amount), displayDate(payment.date) + receiptEntry('payment', payment.id),
       ]))}`;
 }
 
@@ -317,6 +328,13 @@ function connectForm(page) {
     };
     preview.querySelector('[data-close-preview]').onclick = () => preview.close();
   }
+  const chequeFields = form.querySelector('[data-cheque-fields]');
+  if (chequeFields) {
+    form.elements.method.addEventListener('change', () => {
+      chequeFields.hidden = chequeFields.disabled = form.elements.method.value !== 'cheque';
+    });
+  }
+  let paymentRequest;
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const button = form.querySelector('[type="submit"]');
@@ -329,6 +347,11 @@ function connectForm(page) {
       }
       if (page === 'payments') {
         record.amount = Math.round(Number(record.amount) * 100);
+        if (data.receiptWorkspaceAvailable) {
+          const submission = JSON.stringify(record);
+          if (paymentRequest?.submission !== submission) paymentRequest = { submission, id: crypto.randomUUID() };
+          record.requestId = paymentRequest.id;
+        }
         await repository.addPayment(record);
       } else {
         const result = await repository.save(page, { ...record, id: editing });
@@ -387,14 +410,23 @@ async function render(message = '') {
   const action = create ? `<button class="primary" data-new>＋ ${create}</button>` : '';
   const quotePage = page === 'quotes' ? await quotesPage(id, snapshot,
     /^page-\d+$/.test(id || '') ? Number(id.slice(5)) : 0) : null;
+  const exampleRoute = id === 'examples' || id?.startsWith('example-');
+  const linkedReceiptPage = page === 'receipts' && data.receiptWorkspaceAvailable && !exampleRoute;
+  const receiptPage = page === 'receipts'
+    ? linkedReceiptPage ? await linkedReceiptsPage(id, snapshot) :
+      await receiptsPage(id === 'examples' ? null : exampleRoute ? id.slice(8) : id, data.receiptWorkspaceAvailable)
+    : null;
   if (version !== renderVersion) return;
-  const content = quotePage ? quotePage.html : page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
+  const content = receiptPage ? receiptPage.html : quotePage ? quotePage.html : page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
     page === 'archive' ? archivePanel() : page === 'recycle' ? recyclePanel() : page === 'settings' ? pushSettingsPanel : editor(page) + `<section class="panel section">${records(page)}</section>`;
   const navLink = (key, label, icon) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i><span>${label}</span></a>`;
   const mobile = [['dashboard', 'בית'], ['calendar', 'יומן'], ['customers', 'לקוחות'], ['contracts', 'חוזים']];
-  const more = ['events', 'quotes', 'archive', 'payments', ...(data.recycleAvailable ? ['recycle'] : []), 'settings'];
+  const receiptsAvailable = data.receiptExamplesAvailable || data.receiptWorkspaceAvailable;
+  const more = ['events', 'quotes', ...(receiptsAvailable ? ['receipts'] : []),
+    'archive', 'payments', ...(data.recycleAvailable ? ['recycle'] : []), 'settings'];
   app.innerHTML = `<div class="shell"><aside class="sidebar">${brand}<nav aria-label="ניווט ניהול">
-    ${Object.entries(pages).filter(([key]) => key !== 'recycle' || data.recycleAvailable)
+    ${Object.entries(pages).filter(([key]) => (key !== 'recycle' || data.recycleAvailable) &&
+      (key !== 'receipts' || receiptsAvailable))
       .map(([key, [label, icon]]) => navLink(key, label, icon)).join('')}
     </nav><button class="quiet logout" id="logout">יציאה</button></aside>
     <nav class="mobile-nav" aria-label="ניווט מהיר">
@@ -413,6 +445,8 @@ async function render(message = '') {
   connectInstall(app);
   if (page === 'settings') void connectPushSettings(app);
   if (quotePage) connectQuotes(app, quotePage.quote, snapshot, render);
+  if (linkedReceiptPage) connectLinkedReceipts(app, receiptPage.rows);
+  else if (receiptPage) connectReceipts(app, receiptPage.row, render, data.receiptWorkspaceAvailable);
   app.querySelectorAll('.mobile-nav details a').forEach(link => {
     link.addEventListener('click', () => { link.closest('details').open = false; });
   });

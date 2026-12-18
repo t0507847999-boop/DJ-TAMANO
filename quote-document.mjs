@@ -11,7 +11,7 @@ const icons = {
   wave: '<path d="M3 12h4l2-6 3 12 3-9 2 3h4"/>',
   check: '<path d="m5 12 4 4 10-10"/>',
 };
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
+export const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const icon = name => '<span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24">' +
   (Object.hasOwn(icons, name) ? icons[name] : icons.check) + '</svg></span>';

@@ -11,6 +11,12 @@ if (!production) {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
+// This Render release exposes only linked drafts and reports.
+if (process.env.RENDER === 'true') {
+  process.env.RECEIPT_WORKSPACE_ENABLED = 'true';
+  process.env.RECEIPT_EXAMPLES_ENABLED = 'false';
+}
+
 const port = Number(process.env.PORT ?? 8000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT');
 const origin = new URL(process.env.TAMANO_APP_ORIGIN ||
@@ -37,6 +43,7 @@ const handle = createHandler({
 const server = createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    res.setHeader('X-Receipt-Mode', process.env.RECEIPT_WORKSPACE_ENABLED === 'true' ? 'drafts-reports' : 'off');
     return res.end('ok');
   }
   try { await handle(req, res); }

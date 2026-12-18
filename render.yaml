@@ -21,3 +21,7 @@ services:
         generateValue: true
       - key: WHATSAPP_SIGNED_DELIVERY_ENABLED
         value: 'false'
+      - key: RECEIPT_EXAMPLES_ENABLED
+        value: 'false'
+      - key: RECEIPT_WORKSPACE_ENABLED
+        value: 'true'
