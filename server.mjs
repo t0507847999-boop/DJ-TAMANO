@@ -42,8 +42,8 @@ const handle = createHandler({
 });
 const server = createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/healthz') {
-    res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     res.setHeader('X-Receipt-Mode', process.env.RECEIPT_WORKSPACE_ENABLED === 'true' ? 'drafts-reports' : 'off');
+    res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     return res.end('ok');
   }
   try { await handle(req, res); }
