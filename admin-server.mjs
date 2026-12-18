@@ -364,7 +364,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
                 clientName,
                 clientPhone: customer?.phone || '',
                 notes: `סטטוס: ${event.status}${event.end ? '' : ' · ללא הגבלת שעת סיום'}`,
-                eventId: event.googleEventId || '',
+                eventId: '',
                 crmEventId: targetId,
               });
               if (synced.ok) {
