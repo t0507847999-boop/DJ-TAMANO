@@ -11,6 +11,7 @@
 !signing-server.mjs
 !whatsapp-server.mjs
 !push-server.mjs
+!reviews.mjs
 !quote-server.mjs
 !quote-document.mjs
 !receipt-server.mjs
@@ -22,6 +23,8 @@
 admin/**
 !admin/*.html
 !admin/*.css
+!admin/logo-mark.webp
+!admin/tamano-2026.png
 !admin/*.mjs
 !admin/manifest.webmanifest
 !admin/icon-180.png

@@ -16,6 +16,14 @@ const pushContractId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 self.addEventListener('push', event => {
   let payload;
   try { payload = event.data?.json(); } catch { return; }
+  if(pushContractId.test(payload?.review||'')){
+    const due=payload.kind==='due';
+    event.waitUntil(self.registration.showNotification(due?'תזכורת לשליחת בקשת המלצה':'התקבלה המלצה חדשה',{
+      tag:'review:'+payload.kind+payload.review,icon:'/admin/icon-192.png',
+      data:{review:payload.review,due}
+    }));
+    return;
+  }
   if (pushContractId.test(payload?.quoteId || '')) {
     event.waitUntil(self.registration.showNotification('הצעת המחיר אושרה!', {
       body: 'הלקוח אישר את הצעת המחיר. אפשר להמיר אותה לחוזה.',
@@ -34,6 +42,11 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
+  const r=event.notification.data;
+  if(pushContractId.test(r?.review||'')){
+    event.waitUntil(self.clients.openWindow('/admin/#'+(r.due?'events/'+r.review:'reviews')));
+    return;
+  }
   const quoteId = event.notification.data?.quoteId;
   if (pushContractId.test(quoteId || '')) {
     event.waitUntil(self.clients.openWindow('/admin/?quote=' + encodeURIComponent(quoteId)));

@@ -4,6 +4,7 @@ import { signingStatus, signingLabel } from './sign/status.mjs';
 import { connectInstall, installHelp } from './pwa.mjs';
 import { recycleButton, restoreButton, confirmRecycle } from './recycle.mjs';
 import { connectPushSettings, pushSettingsPanel } from './push-settings.mjs';
+import {mountReviews} from './reviews.mjs';
 import { quotesPage, connectQuotes } from './quote-ui.mjs';
 import { receiptsPage, connectReceipts } from './receipt-ui.mjs';
 import { linkedReceiptsPage, connectLinkedReceipts, receiptMethods } from './linked-receipt-ui.mjs';
@@ -11,7 +12,7 @@ import { managerContractPath } from './contract-route.mjs';
 
 const pages = {
   dashboard: ['סקירה כללית', '⌂'], customers: ['לקוחות', '♙'], events: ['אירועים', '◇'],
-  calendar: ['יומן אירועים', '▦'], quotes: ['הצעות מחיר', '▧'], contracts: ['חוזים', '▤'],
+  calendar: ['יומן אירועים', '▦'], reviews: ['המלצות','♡'], quotes: ['הצעות מחיר', '▧'], contracts: ['חוזים', '▤'],
   receipts: ['קבלות', '▤'],
   archive: ['ארכיון חתומים', '✓'], payments: ['תשלומים', '₪'], recycle: ['סל המיחזור', '⌫'], settings: ['הגדרות', '⚙'],
 };
@@ -44,7 +45,7 @@ function eventTable(events, editable = false) {
   return table(['לקוחות', 'תאריך', 'סוג אירוע', 'מקום', 'שעות', 'סטטוס', ...(editable ? ['פעולות'] : [])],
     events.map(event => [escape(nameOf(event.customerId)), displayDate(event.date), escape(event.kind),
       escape(event.venue), `<bdi>${escape(event.start)}</bdi>${event.end ? `–<bdi>${escape(event.end)}</bdi>` : ' · ללא הגבלת שעת סיום'}`, status(event.status),
-      ...(editable ? [editButton(event.id) + ' ' + trashAction('events', event.id) + receiptEntry('event', event.id)] : [])]));
+      ...(editable ? [editButton(event.id) + ' ' + trashAction('events', event.id) + receiptEntry('event', event.id) + '<div data-invite="'+escape(event.id)+'"></div>'] : [])]));
 }
 
 function receiptEntry(source, id) {
@@ -179,6 +180,7 @@ function editor(page) {
   }
   if (!fields) return '';
   return `<section class="panel section editor"><h2>${item.id ? 'עריכת רשומה' : 'רשומה חדשה'}</h2>
+    ${page==='events'&&item.id?'<div data-invite="'+escape(item.id)+'"></div>':''}
     <form id="editor" class="form-grid">${fields}
     <div class="wide actions"><button class="primary" type="submit">${page === 'contracts' ? 'שמירת חוזה' : 'שמירה'}</button>
     ${page === 'contracts' ? '<button type="button" class="quiet" data-preview>תצוגה מקדימה של החוזה</button>' : ''}
@@ -417,12 +419,12 @@ async function render(message = '') {
       await receiptsPage(id === 'examples' ? null : exampleRoute ? id.slice(8) : id, data.receiptWorkspaceAvailable)
     : null;
   if (version !== renderVersion) return;
-  const content = receiptPage ? receiptPage.html : quotePage ? quotePage.html : page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
+  const content = page==="reviews" ? '<div id="reviews"></div>' : receiptPage ? receiptPage.html : quotePage ? quotePage.html : page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
     page === 'archive' ? archivePanel() : page === 'recycle' ? recyclePanel() : page === 'settings' ? pushSettingsPanel : editor(page) + `<section class="panel section">${records(page)}</section>`;
   const navLink = (key, label, icon) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i><span>${label}</span></a>`;
   const mobile = [['dashboard', 'בית'], ['calendar', 'יומן'], ['customers', 'לקוחות'], ['contracts', 'חוזים']];
   const receiptsAvailable = data.receiptExamplesAvailable || data.receiptWorkspaceAvailable;
-  const more = ['events', 'quotes', ...(receiptsAvailable ? ['receipts'] : []),
+  const more = ['events', 'quotes','reviews', ...(receiptsAvailable ? ['receipts'] : []),
     'archive', 'payments', ...(data.recycleAvailable ? ['recycle'] : []), 'settings'];
   app.innerHTML = `<div class="shell"><aside class="sidebar">${brand}<nav aria-label="ניווט ניהול">
     ${Object.entries(pages).filter(([key]) => (key !== 'recycle' || data.recycleAvailable) &&
@@ -444,6 +446,7 @@ async function render(message = '') {
   };
   connectInstall(app);
   if (page === 'settings') void connectPushSettings(app);
+  if(page==='reviews'||page==='events'||(page==='quotes'&&id==='new')) void mountReviews(app,page,snapshot);
   if (quotePage) connectQuotes(app, quotePage.quote, snapshot, render);
   if (linkedReceiptPage) connectLinkedReceipts(app, receiptPage.rows);
   else if (receiptPage) connectReceipts(app, receiptPage.row, render, data.receiptWorkspaceAvailable);

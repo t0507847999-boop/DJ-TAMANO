@@ -124,5 +124,11 @@ export function createSignaturePush({ origin, redis, service, seed = process.env
       return !error && data === true ? { key: 'quote:' + quoteId, payload: { quoteId } } : null;
     });
   }
-  return { settings, enable, disable, signed, quoteAccepted };
+  async function review(id,kind) {
+    return notify(async actor=>{
+      const {data,error}=await service.rpc('tamano_reviews',{op:'verify',p:{actor,id,kind}});
+      return !error && data===true ? {key:'review:'+kind+':'+id,payload:{review:id,kind}} : null;
+    });
+  }
+  return { settings, enable, disable, signed, quoteAccepted, review };
 }

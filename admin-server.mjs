@@ -1,3 +1,4 @@
+import {reviews} from './reviews.mjs';
 import { sessionStore } from './sessions.mjs';
 import { randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
@@ -83,6 +84,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
   const service = pdfStorageKey ? createClient(url, pdfStorageKey, options) : null;
   const draftWriter = service?.storage.from('tamano-contract-drafts') || null;
   const signaturePush = createSignaturePush({ redis, service, origin });
+  const reviewRoute=reviews({service,origin,signaturePush,readJson,secret:pdfStorageKey});
   const quotes = createQuotes({ service, origin, signaturePush, redis, HttpError, readJson });
   const receipts = createReceipts({ HttpError, readJson });
   const linkedReceipts = createLinkedReceipts({ HttpError, readJson, origin });
@@ -174,6 +176,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     const identity = await authorized(req);
     if (!identity) throw unauthorized();
     const { client, actor } = identity;
+    if(path==='/admin/api/reviews') return reviewRoute(req,res,path,json);
     if (/^\/admin\/api\/receipt-examples(?:\/|$)/.test(path)) return receipts(req, res, path, client, json);
     if (path === '/admin/api/quotes' || path.startsWith('/admin/api/quotes/')) return quotes.admin(req, res, path, client, json);
     if (path === '/admin/api/push' && req.method === 'GET') {
@@ -305,5 +308,5 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     const message = Object.hasOwn(messages, error.message) ? messages[error.message] : null;
     return json(res, message ? 409 : 503, { message: message || 'הפעולה לא הושלמה. בדקו את החיבור ואת הגדרות מסד הנתונים.' });
   }
-  return { authorized, api, failure, customerSigning: signing.customer, customerQuote: quotes.customer, whatsappWebhook: signing.webhook };
+  return { reviewRoute, authorized, api, failure, customerSigning: signing.customer, customerQuote: quotes.customer, whatsappWebhook: signing.webhook };
 }
