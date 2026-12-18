@@ -336,6 +336,13 @@
         <span class="line"><span>יש לי <em>סט.</em></span></span>
       </h2>
       <p class="contact__lead" data-reveal>שיחת ייעוץ קצרה, בלי התחייבות. ספרו לי על האירוע — ואני אדאג לכל השאר.</p>
+      <div class="avail" data-reveal>
+        <label class="avail__label" for="availability-date">בדקו זמינות לפי תאריך האירוע</label>
+        <input class="avail__input" id="availability-date" type="date" aria-describedby="availability-status">
+        <p class="avail__status" id="availability-status" role="status" aria-live="polite"></p>
+      </div>
+      <style>.avail{width:min(100%,420px);margin:0 auto 28px;display:grid;gap:10px;text-align:center}.avail__label{font-size:15px;color:#d6d6da;letter-spacing:.02em}.avail__input{width:100%;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(20,20,24,.9);color:#fff;font:16px/1.4 inherit;color-scheme:dark;text-align:center}.avail__input:focus-visible{outline:2px solid #d4263b;outline-offset:2px}.avail__status{margin:0;min-height:1.4em;font-size:15px;color:#cfcfd4}.avail__status.is-free{color:#9df0c4}.avail__status.is-busy{color:#ff8f99}</style>
+      <script defer src="assets/js/availability.js"></script>
       <div class="contact__ctas" data-reveal>
         <a class="btn btn--red btn--lg magnetic" data-wa href="https://wa.me/972547619626" target="_blank" rel="noopener" data-cursor="וואטסאפ">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg><span>שלחו הודעה בוואטסאפ</span>
