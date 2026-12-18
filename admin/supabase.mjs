@@ -1,5 +1,5 @@
 const fields = {
-  customers: { names: 'names', phone: 'phone', email: 'email' },
+  customers: { businessName: 'business_name', companyNumber: 'company_number', names: 'names', phone: 'phone', email: 'email' },
   events: { customerId: 'customer_id', kind: 'kind', date: 'event_date', venue: 'venue', start: 'starts_at', end: 'ends_at', status: 'status' },
   contracts: { eventId: 'event_id', names: 'names', phone: 'phone', email: 'email', kind: 'kind',
     date: 'event_date', venue: 'venue', start: 'starts_at', end: 'ends_at', total: 'total', deposit: 'deposit',
@@ -67,17 +67,26 @@ export function repositoryFor(client) {
       return row && { version: row.version, terms: row.legal_terms, hash: row.pdf_sha256, path: row.pdf_path };
     },
     async snapshot() {
-      const [entries, balances, recycledEvents, recycledContracts] = await Promise.all([
+      const [entries, balances, recycledCustomers, recycledEvents, recycledContracts] = await Promise.all([
         Promise.all(Object.entries(fields).map(async ([collection, mapping]) => {
           const rows = await readRows(collection, ['id', ...Object.values(mapping)].join(','));
           return [collection, rows.map(row => fromRow(collection, row))];
         })),
         readRows('contract_balances', balanceFields, 'contract_id'),
+        readRows('crm_recycled_customers', 'id,recycled_at'),
         readRows('crm_recycled_events', 'id,recycled_at', 'id', true),
         readRows('crm_recycled_contracts', 'id,recycled_at', 'id', true),
       ]);
       const items = Object.fromEntries(entries);
-      const trash = { events: [], contracts: [] };
+      // Keep the original customer available to linked records.
+      const datesByCustomer = new Map(recycledCustomers.map(row => [row.id, row.recycled_at]));
+      const customers = [];
+      for (const item of items.customers) {
+        if (!datesByCustomer.has(item.id)) continue;
+        item.recycledAt = datesByCustomer.get(item.id);
+        customers.push(item);
+      }
+      const trash = { customers, events: [], contracts: [] };
       for (const [collection, recycled] of [['events', recycledEvents], ['contracts', recycledContracts]]) {
         const dates = new Map((recycled || []).map(item => [item.id, item.recycled_at]));
         trash[collection] = items[collection].filter(item => dates.has(item.id))
@@ -94,6 +103,9 @@ export function repositoryFor(client) {
       }]) };
     },
     async recycle(collection, id, restore, allowLinks) {
+      if (collection === 'customers') {
+        return checked(await client.rpc('crm_recycle_customer', { p_id: id, p_restore: restore }));
+      }
       return checked(await client.rpc('crm_recycle_record', {
         p_kind: collection, p_id: id, p_restore: restore, p_allow_links: allowLinks,
       }));

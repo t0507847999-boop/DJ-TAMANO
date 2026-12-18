@@ -207,3 +207,20 @@ canvas { touch-action: none; border: 1px solid #aaa; cursor: crosshair; }
   h2 { break-after: avoid; }
 }
 
+
+.customer-search { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.65rem; margin-bottom:1rem }
+.customer-search input { font-size:16px }
+.customer-search button, .customer-list button { min-height:44px }
+#customer-count { grid-column:1/-1; color:var(--muted); font-size:.9rem }
+.customer-list tr[hidden] { display:none }
+.recycle-dialog strong { overflow-wrap:anywhere }
+@media (max-width:680px) {
+  :is(.customer-list,.recycle-list) :is(table,tbody,tr,td) { display:block; width:100%; min-width:0 }
+  :is(.customer-list,.recycle-list) thead { display:none }
+  :is(.customer-list,.recycle-list) tr { padding:.7rem 0; border-bottom:1px solid var(--line) }
+  :is(.customer-list,.recycle-list) td { padding:.25rem 0; border:0; white-space:normal }
+  :is(.customer-list,.recycle-list) td:last-child { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.3rem }
+  .customer-list td:first-child { font-weight:600 }
+  .recycle-list td:nth-child(3)::before { content:'תאריך האירוע: ' }
+  .recycle-list td:nth-child(4)::before { content:'הועבר לסל: ' }
+}

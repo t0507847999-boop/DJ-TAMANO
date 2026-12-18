@@ -80,7 +80,7 @@ function dashboard() {
   const upcoming = sortedEvents().filter(event => event.date >= today && statuses.slice(0, 2).includes(event.status));
   const stats = [
     ['אירועים קרובים', upcoming.length, 'מהיום ואילך', '◇'],
-    ['לקוחות', data.customers.length, 'במאגר הלקוחות', '♙'],
+    ['לקוחות', activeCustomers().length, 'במאגר הלקוחות', '♙'],
     ['חוזים חתומים', data.contracts.filter(contract => contract.signedAt).length, 'בארכיון', '✓'],
     ['יתרה פתוחה', money(data.contracts.reduce((sum, contract) => sum + balanceFor(contract).outstanding, 0)), 'בכל החוזים', '₪'],
   ];
@@ -150,8 +150,10 @@ function editor(page) {
   const item = data[page].find(record => record.id === editing) || {};
   if (page === 'contracts' && item.signedAt) return '';
   let fields;
-  if (page === 'customers') fields = contactFields(item);
-  if (page === 'events') fields = select('לקוחות', 'customerId', data.customers.map(c => [c.id, c.names]), item.customerId) +
+  if (page === 'customers') fields = contactFields(item) +
+    `<label>שם עסק (לא חובה)<input name="businessName" maxlength="254" value="${escape(item.businessName)}"></label>
+     <label>ח.פ. (לא חובה)<input name="companyNumber" inputmode="numeric" dir="ltr" pattern="[0-9]{9}" title="9 ספרות" maxlength="9" value="${escape(item.companyNumber)}"></label>`;
+  if (page === 'events') fields = select('לקוחות', 'customerId', data.customers.filter(c => !c.recycledAt || c.id === item.customerId).map(c => [c.id, c.names]), item.customerId) +
     eventFields(item) + select('סטטוס', 'status', choices(statuses), item.status || statuses[0]);
   const retainedEvent = page === 'contracts' && trashItems('events').find(event => event.id === item.eventId);
   const eventChoices = page === 'contracts' ? sortedEvents().map(event =>
@@ -185,7 +187,7 @@ function editor(page) {
     <div class="wide actions"><button class="primary" type="submit">${page === 'contracts' ? 'שמירת חוזה' : 'שמירה'}</button>
     ${page === 'contracts' ? '<button type="button" class="quiet" data-preview>תצוגה מקדימה של החוזה</button>' : ''}
     <button type="button" class="quiet" data-cancel>ביטול</button>
-    ${item.id && ['events', 'contracts'].includes(page) ? trashAction(page, item.id) : ''}
+    ${item.id && ['customers', 'events', 'contracts'].includes(page) ? trashAction(page, item.id) : ''}
     ${page === 'events' ? receiptEntry('event', item.id) : ''}</div>
     <p class="wide error" role="alert"></p></form></section>`;
 }
@@ -221,9 +223,47 @@ function archivePanel() {
     </div><div id="archive-results">${archiveTable()}</div></section>`;
 }
 
+const activeCustomers = () => data.customers.filter(c => !c.recycledAt);
+const normalizeName = value => (value || '').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ').trim();
+const digits = value => (value || '').replace(/\D/g,'');
+function customerPanel(){
+  return `<div class="customer-search" role="search">
+    <input id="customer-query" type="search" aria-label="חיפוש לקוחות" autocomplete="off" placeholder="שם, עסק, טלפון או ח.פ.">
+    <button type="button" class="quiet" id="clear-customers">ניקוי</button>
+    <span id="customer-count" role="status"></span>
+  </div><div class="customer-list">${table(['לקוחות', 'טלפון', 'דוא״ל', 'פעולות'], activeCustomers().map(item =>
+    [escape(item.names) + (item.businessName ? '<br>'+escape(item.businessName) : '') +
+      (item.companyNumber ? '<br>ח.פ. '+escape(item.companyNumber) : ''),
+      `<bdi>${escape(item.phone)}</bdi>`, `<bdi>${escape(item.email)}</bdi>`,
+      editButton(item.id)+' '+trashAction('customers',item.id)]))}</div>`;
+}
+function connectCustomerSearch(){
+  const input = app.querySelector('#customer-query');
+  if (!input) return;
+  const clear = app.querySelector('#clear-customers');
+  const customers = activeCustomers();
+  const rows = [...app.querySelectorAll('.customer-list tbody tr')].map((row,i)=>{
+    const c=customers[i], phone=digits(c.phone);
+    return {row, names:[c.names,c.businessName].map(normalizeName),
+      numbers:[phone,phone.replace(/^972/,'0'),digits(c.companyNumber)]};
+  });
+  function filter(){
+    const q=normalizeName(input.value), number=/^[+0-9().\s-]+$/.test(q) ? digits(q) : '';
+    let count=0;
+    for(const {row,names,numbers} of rows){
+      row.hidden=!(names.some(n=>n.includes(q)) || (number && numbers.some(n=>n.includes(number))));
+      if(!row.hidden)count++;
+    }
+    app.querySelector('#customer-count').textContent='תוצאות: '+count;
+    clear.disabled=!input.value;
+  }
+  input.oninput=filter;
+  clear.onclick=()=>{input.value='';filter();input.focus()};
+  filter();
+}
+
 function records(page) {
-  if (page === 'customers') return table(['לקוחות', 'טלפון', 'דוא״ל', 'פעולות'], data.customers.map(item =>
-    [escape(item.names), `<bdi>${escape(item.phone)}</bdi>`, `<bdi>${escape(item.email)}</bdi>`, editButton(item.id)]));
+  if (page === 'customers') return customerPanel();
   if (page === 'events') return eventTable(sortedEvents(), true);
   if (page === 'contracts') {
     return table(['לקוחות', 'אירוע', 'מחיר כולל', 'יתרה לתשלום', 'סטטוס', 'פעולות'],
@@ -250,13 +290,14 @@ function records(page) {
 function recyclePanel() {
   if (!data.recycleAvailable) return '<p class="notice">סל המיחזור עדיין לא הופעל בשרת.</p>';
   const rows = [
+    ...trashItems('customers').map(customer => ({ ...customer, collection: 'customers' })),
     ...trashItems('events').map(event => ({ ...event, names: nameOf(event.customerId), collection: 'events' })),
     ...trashItems('contracts').map(contract => ({ ...contract, collection: 'contracts' })),
   ].sort((a, b) => b.recycledAt.localeCompare(a.recycledAt));
-  return `<section class="panel section">${table(['סוג', 'לקוח', 'תאריך האירוע', 'הועבר לסל', 'פעולות'],
+  return `<section class="panel section recycle-list">${table(['סוג', 'לקוח', 'תאריך האירוע', 'הועבר לסל', 'פעולות'],
     rows.map(item => [
-      item.collection === 'events' ? 'אירוע' : item.signedAt ? 'חוזה חתום' : 'חוזה',
-      escape(item.names), displayDate(item.date), displayDate(item.recycledAt),
+      item.collection === 'customers' ? 'לקוח' : item.collection === 'events' ? 'אירוע' : item.signedAt ? 'חוזה חתום' : 'חוזה',
+      escape(item.names), item.date ? displayDate(item.date) : '—', displayDate(item.recycledAt),
       (item.collection === 'contracts' ? signedLink(item, 'צפייה') + ' ' : '') + restoreButton(item.collection, item.id),
     ]))}</section>`;
 }
@@ -284,7 +325,7 @@ async function changeRecycle(button, page) {
     if (location.hash.includes('/')) {
       history.replaceState(null, '', '#' + page);
     }
-    await render(restore ? 'הרשומה שוחזרה.' : 'הרשומה הועברה לסל המיחזור.');
+    await render(collection === 'customers' ? (restore ? 'הלקוח שוחזר בהצלחה.' : 'הלקוח הועבר לסל המיחזור בהצלחה.') : restore ? 'הרשומה שוחזרה.' : 'הרשומה הועברה לסל המיחזור.');
   } catch (failure) {
     error.textContent = failure.message;
   } finally {
@@ -444,6 +485,7 @@ async function render(message = '') {
     const button = event.target.closest('[data-recycle], [data-restore]');
     if (button && !button.disabled) void changeRecycle(button, page);
   };
+  if (page === 'customers') connectCustomerSearch();
   connectInstall(app);
   if (page === 'settings') void connectPushSettings(app);
   if(page==='reviews'||page==='events'||(page==='quotes'&&id==='new')) void mountReviews(app,page,snapshot);

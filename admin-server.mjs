@@ -39,7 +39,10 @@ function validRecord(collection, item) {
   }
   if (item.id !== 'new' && !validId(item.id)) return false;
   const contact = validText(item.names) && validText(item.phone) && validOptionalEmail(item.email);
-  if (collection === 'customers') return contact;
+  if (collection === 'customers') return contact &&
+    (item.businessName == null || item.businessName === '' || validText(item.businessName)) &&
+    (item.companyNumber == null || item.companyNumber === '' ||
+      (typeof item.companyNumber === 'string' && /^[0-9]{9}$/.test(item.companyNumber)));
   const event = kinds.includes(item.kind) && validDate(item.date) && validText(item.venue) &&
     validTime(item.start) && (item.end == null || item.end === '' || validTime(item.end));
   if (collection === 'events') return event && validId(item.customerId) && statuses.includes(item.status);
@@ -222,7 +225,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     if (req.method === 'POST' && signingPath && validId(signingPath[2])) {
       return signing.admin(req, res, signingPath[1], signingPath[2], actor, repository, json);
     }
-    const recyclePath = /^\/admin\/api\/recycle\/(events|contracts)\/([a-f\d-]{36})$/i.exec(path);
+    const recyclePath = /^\/admin\/api\/recycle\/(customers|events|contracts)\/([a-f\d-]{36})$/i.exec(path);
     if (recyclePath && req.method === 'POST' && validId(recyclePath[2])) {
       const { action, allowLinks } = await readJson(req);
       if (!['restore', 'recycle'].includes(action)) throw invalid();

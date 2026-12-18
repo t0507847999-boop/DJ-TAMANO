@@ -12,8 +12,9 @@ export function confirmRecycle(collection, record, linked = false) {
   dialog.className = 'panel recycle-dialog';
   dialog.setAttribute('aria-labelledby', 'recycle-title');
   dialog.innerHTML = `<form method="dialog">
-    <h2 id="recycle-title">${collection === 'events' ? 'להעביר את האירוע לסל המיחזור?' : 'להעביר את החוזה לסל המיחזור?'}</h2>
-    <p><strong>${escape(record.names)}</strong> · ${escape(displayDate(record.date))}</p>
+    <h2 id="recycle-title">${collection === 'customers' ? 'להעביר את הלקוח לסל המיחזור?' : collection === 'events' ? 'להעביר את האירוע לסל המיחזור?' : 'להעביר את החוזה לסל המיחזור?'}</h2>
+    <p><strong>${escape(record.names)}</strong>${collection === 'customers' ? '' : ' · '+escape(displayDate(record.date))}</p>
+    ${collection === 'customers' ? '<p>ניתן לשחזר את הלקוח מהסל. האירועים, החוזים, הקבלות, התשלומים וההמלצות יישמרו.</p>' : ''}
     ${linked ? '<p class="notice">לאירוע יש חוזים מקושרים, וייתכן שנרשמו עבורם תשלומים. הם יישארו במערכת. רק האירוע יוסר מהיומן.</p>' : ''}
     ${collection === 'contracts' ? '<p>קישור החתימה יבוטל. המסמך, החתימות והתשלומים יישמרו. שחזור לא יפעיל מחדש את הקישור.</p>' : ''}
     <div class="actions"><button class="quiet" value="cancel" autofocus>ביטול</button>
