@@ -55,6 +55,7 @@ export function createQuotes({ service, origin, signaturePush, redis, HttpError,
       QUOTE_MISSING: [404, 'הצעת המחיר לא נמצאה.'],
       QUOTE_ACCESS: [403, 'אין הרשאה לפעולה זו.'],
       QUOTE_LOCKED: [409, 'הצעה שאושרה נעולה לעריכה.'],
+      QUOTE_RECYCLED: [409, 'הצעת המחיר בסל המיחזור. יש לשחזר אותה לפני עריכה, הפקת קישור או המרה לחוזה.'],
       QUOTE_NOT_ACCEPTED: [409, 'אפשר ליצור חוזה לאחר שהלקוח אישר את ההצעה.'],
       QUOTE_INPUT: [400, 'בדקו את פרטי ההצעה ואת האירוע המקושר.'],
       RECYCLE_LOCK: [409, 'האירוע בסל המיחזור. יש לשחזר אותו לפני יצירת החוזה.'],
@@ -89,24 +90,66 @@ export function createQuotes({ service, origin, signaturePush, redis, HttpError,
     return res.end(bytes);
   }
 
+  async function recycledIds(client) {
+    const ids = new Set();
+    for (let start = 0; ; start += 200) {
+      const result = await client.from('crm_recycled_quotes').select('id').order('id').range(start, start + 199);
+      if (['42P01', 'PGRST205'].includes(result.error?.code)) return null;
+      const rows = checked(result);
+      for (const row of rows) ids.add(row.id);
+      if (rows.length < 200) return ids;
+    }
+  }
+
   async function admin(req, res, path, client, json) {
     const match = /^\/admin\/api\/quotes(?:\/([a-f0-9-]{36})(?:\/(issue|convert|document))?)?$/.exec(path);
     if (!match || (match[1] && !idPattern.test(match[1]))) throw new HttpError(404, 'הצעת המחיר לא נמצאה.');
     const [, id, action] = match;
     const table = () => client.from('crm_quotes');
-    const columnList = 'id,event_id,state,content,updated_at,accepted_at,contract_id';
+    const columnList = 'id,quote_number,event_id,state,content,updated_at,accepted_at,contract_id';
     const change = (mode, data) => client.rpc('crm_quote_change', { p_action: mode, p_id: id ?? null, p_data: data });
     if (req.method === 'GET') {
       if (!id) {
-        const page = Number(new URL(req.url, origin).searchParams.get('page') || 0);
-        if (!Number.isSafeInteger(page) || page < 0 || page > 10000) throw new HttpError(400, 'מספר עמוד לא תקין.');
-        const quotes = checked(await table().select(columnList).order('updated_at', { ascending: false })
-          .order('id').range(page * 40, page * 40 + 40));
-        return json(res, 200, { quotes: quotes.slice(0, 40), next: quotes.length > 40 });
+        const pageParam = new URL(req.url, origin).searchParams.get('page');
+        if (pageParam != null) {
+          const page = Number(pageParam);
+          if (!Number.isSafeInteger(page) || page < 0 || page > 10000) throw new HttpError(400, 'מספר עמוד לא תקין.');
+        }
+        const recycled = await recycledIds(client);
+        const all = [];
+        for (let start = 0; ; start += 200) {
+          const rows = checked(await table().select(columnList).order('updated_at', { ascending: false })
+            .order('id').range(start, start + 199));
+          for (const row of rows) {
+            if (recycled?.has(row.id)) continue;
+            all.push({
+              id: row.id,
+              quote_number: row.quote_number,
+              event_id: row.event_id,
+              state: row.state,
+              updated_at: row.updated_at,
+              accepted_at: row.accepted_at,
+              contract_id: row.contract_id,
+              content: {
+                couple: row.content?.couple || '',
+                date: row.content?.date || '',
+                totalCents: row.content?.totalCents || 0,
+                venue: row.content?.venue || '',
+              },
+            });
+          }
+          if (rows.length < 200) break;
+        }
+        return json(res, 200, { quotes: all, next: false, recycleAvailable: recycled !== null });
       }
       const quote = checked(await table().select(columnList).eq('id', id).maybeSingle());
       if (!quote) throw new HttpError(404, 'הצעת המחיר לא נמצאה.');
-      if (!action) return json(res, 200, quote);
+      if (!action) {
+        const recycle = await client.from('crm_recycled_quotes').select('recycled_at').eq('id', id).maybeSingle();
+        const recycleMissing = ['42P01', 'PGRST205'].includes(recycle.error?.code);
+        const recycledAt = recycleMissing ? null : checked(recycle)?.recycled_at ?? null;
+        return json(res, 200, { ...quote, recycled_at: recycledAt, recycleAvailable: !recycleMissing });
+      }
       if (action === 'document') {
         if (new URL(req.url, origin).searchParams.get('format') === 'pdf') return download(res, quote);
         return view(res, quote, path + '?format=pdf');

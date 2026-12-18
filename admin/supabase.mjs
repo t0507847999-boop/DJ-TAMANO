@@ -67,7 +67,7 @@ export function repositoryFor(client) {
       return row && { version: row.version, terms: row.legal_terms, hash: row.pdf_sha256, path: row.pdf_path };
     },
     async snapshot() {
-      const [entries, balances, recycledCustomers, recycledEvents, recycledContracts] = await Promise.all([
+      const [entries, balances, recycledCustomers, recycledEvents, recycledContracts, recycledQuotes] = await Promise.all([
         Promise.all(Object.entries(fields).map(async ([collection, mapping]) => {
           const rows = await readRows(collection, ['id', ...Object.values(mapping)].join(','));
           return [collection, rows.map(row => fromRow(collection, row))];
@@ -76,6 +76,7 @@ export function repositoryFor(client) {
         readRows('crm_recycled_customers', 'id,recycled_at'),
         readRows('crm_recycled_events', 'id,recycled_at', 'id', true),
         readRows('crm_recycled_contracts', 'id,recycled_at', 'id', true),
+        readRows('crm_recycled_quotes', 'id,recycled_at', 'id', true),
       ]);
       const items = Object.fromEntries(entries);
       // Keep the original customer available to linked records.
@@ -86,7 +87,31 @@ export function repositoryFor(client) {
         item.recycledAt = datesByCustomer.get(item.id);
         customers.push(item);
       }
-      const trash = { customers, events: [], contracts: [] };
+      const quotes = [];
+      if (recycledQuotes?.length) {
+        const datesByQuote = new Map(recycledQuotes.map(row => [row.id, row.recycled_at]));
+        const quoteIds = [...datesByQuote.keys()];
+        for (let start = 0; start < quoteIds.length; start += 100) {
+          const rows = checked(await client.from('crm_quotes')
+            .select('id,quote_number,event_id,state,content,accepted_at,contract_id')
+            .in('id', quoteIds.slice(start, start + 100)));
+          for (const row of rows) {
+            quotes.push({
+              id: row.id,
+              number: row.quote_number,
+              eventId: row.event_id,
+              state: row.state,
+              names: row.content?.couple || '',
+              date: row.content?.date || '',
+              totalCents: row.content?.totalCents || 0,
+              acceptedAt: row.accepted_at,
+              contractId: row.contract_id,
+              recycledAt: datesByQuote.get(row.id),
+            });
+          }
+        }
+      }
+      const trash = { customers, events: [], contracts: [], quotes };
       for (const [collection, recycled] of [['events', recycledEvents], ['contracts', recycledContracts]]) {
         const dates = new Map((recycled || []).map(item => [item.id, item.recycled_at]));
         trash[collection] = items[collection].filter(item => dates.has(item.id))
@@ -95,6 +120,7 @@ export function repositoryFor(client) {
       }
       const activeIds = new Set(items.contracts.map(item => item.id));
       return { ...items, trash, recycleAvailable: Boolean(recycledEvents && recycledContracts),
+        quoteRecycleAvailable: Boolean(recycledQuotes),
         balances: balances.filter(row => activeIds.has(row.contract_id)).map(row => [row.contract_id, {
         agreedDeposit: row.agreed_deposit,
         depositReceived: row.deposit_received,
@@ -105,6 +131,9 @@ export function repositoryFor(client) {
     async recycle(collection, id, restore, allowLinks) {
       if (collection === 'customers') {
         return checked(await client.rpc('crm_recycle_customer', { p_id: id, p_restore: restore }));
+      }
+      if (collection === 'quotes') {
+        return checked(await client.rpc('crm_recycle_quote', { p_id: id, p_restore: restore }));
       }
       return checked(await client.rpc('crm_recycle_record', {
         p_kind: collection, p_id: id, p_restore: restore, p_allow_links: allowLinks,

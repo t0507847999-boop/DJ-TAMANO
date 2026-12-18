@@ -18,6 +18,7 @@ const pages = {
 };
 let data;
 let editing;
+let activeQuotes = [];
 let renderVersion = 0;
 let calendarDate = new Date();
 let calendarMode = 'month';
@@ -292,20 +293,37 @@ function recyclePanel() {
   const rows = [
     ...trashItems('customers').map(customer => ({ ...customer, collection: 'customers' })),
     ...trashItems('events').map(event => ({ ...event, names: nameOf(event.customerId), collection: 'events' })),
+    ...trashItems('quotes').map(quote => ({ ...quote, collection: 'quotes' })),
     ...trashItems('contracts').map(contract => ({ ...contract, collection: 'contracts' })),
   ].sort((a, b) => b.recycledAt.localeCompare(a.recycledAt));
   return `<section class="panel section recycle-list">${table(['סוג', 'לקוח', 'תאריך האירוע', 'הועבר לסל', 'פעולות'],
     rows.map(item => [
-      item.collection === 'customers' ? 'לקוח' : item.collection === 'events' ? 'אירוע' : item.signedAt ? 'חוזה חתום' : 'חוזה',
-      escape(item.names), item.date ? displayDate(item.date) : '—', displayDate(item.recycledAt),
-      (item.collection === 'contracts' ? signedLink(item, 'צפייה') + ' ' : '') + restoreButton(item.collection, item.id),
+      item.collection === 'customers' ? 'לקוח'
+        : item.collection === 'events' ? 'אירוע'
+        : item.collection === 'quotes' ? (item.acceptedAt ? 'הצעת מחיר שאושרה' : 'הצעת מחיר')
+        : item.signedAt ? 'חוזה חתום' : 'חוזה',
+      escape(item.names) + (item.collection === 'quotes' && item.number != null ? ` <small class="muted"><bdi>#${escape(item.number)}</bdi></small>` : ''),
+      item.date ? displayDate(item.date) : '—', displayDate(item.recycledAt),
+      (item.collection === 'contracts' ? signedLink(item, 'צפייה') + ' '
+        : item.collection === 'quotes' ? `<a class="quiet" href="#quotes/${encodeURIComponent(item.id)}">צפייה</a> ` : '') +
+        restoreButton(item.collection, item.id),
     ]))}</section>`;
 }
 
 async function changeRecycle(button, page) {
   const restore = Boolean(button.dataset.restore);
   const collection = button.dataset.restore || button.dataset.recycle;
-  const record = (restore ? trashItems(collection) : data[collection]).find(item => item.id === button.dataset.id);
+  let record;
+  if (collection === 'quotes') {
+    if (restore) {
+      record = trashItems('quotes').find(item => item.id === button.dataset.id);
+    } else {
+      const q = activeQuotes.find(item => item.id === button.dataset.id);
+      if (q) record = { id: q.id, names: q.content?.couple || '', number: q.quote_number, date: q.content?.date || '' };
+    }
+  } else {
+    record = (restore ? trashItems(collection) : data[collection]).find(item => item.id === button.dataset.id);
+  }
   if (!record) return;
   const item = collection === 'events' ? { ...record, names: nameOf(record.customerId) } : record;
   let linked = collection === 'events' && allContracts().some(contract => contract.eventId === item.id);
@@ -322,10 +340,15 @@ async function changeRecycle(button, page) {
     }
     if (result.status !== 'ok') throw new Error('לא ניתן לעדכן את סל המיחזור.');
     editing = null;
-    if (location.hash.includes('/')) {
+    if (location.hash.includes('/') && !(collection === 'quotes' && restore)) {
       history.replaceState(null, '', '#' + page);
     }
-    await render(collection === 'customers' ? (restore ? 'הלקוח שוחזר בהצלחה.' : 'הלקוח הועבר לסל המיחזור בהצלחה.') : restore ? 'הרשומה שוחזרה.' : 'הרשומה הועברה לסל המיחזור.');
+    const doneMessage = collection === 'customers'
+      ? (restore ? 'הלקוח שוחזר בהצלחה.' : 'הלקוח הועבר לסל המיחזור בהצלחה.')
+      : collection === 'quotes'
+        ? (restore ? 'הצעת המחיר שוחזרה בהצלחה. ניתן להפיק קישור חדש.' : 'הצעת המחיר הועברה לסל המיחזור והקישור בוטל.')
+        : restore ? 'הרשומה שוחזרה.' : 'הרשומה הועברה לסל המיחזור.';
+    await render(doneMessage);
   } catch (failure) {
     error.textContent = failure.message;
   } finally {
@@ -453,6 +476,7 @@ async function render(message = '') {
   const action = create ? `<button class="primary" data-new>＋ ${create}</button>` : '';
   const quotePage = page === 'quotes' ? await quotesPage(id, snapshot,
     /^page-\d+$/.test(id || '') ? Number(id.slice(5)) : 0) : null;
+  activeQuotes = quotePage?.quotes || (quotePage?.quote ? [quotePage.quote] : []);
   const exampleRoute = id === 'examples' || id?.startsWith('example-');
   const linkedReceiptPage = page === 'receipts' && data.receiptWorkspaceAvailable && !exampleRoute;
   const receiptPage = page === 'receipts'
@@ -489,7 +513,7 @@ async function render(message = '') {
   connectInstall(app);
   if (page === 'settings') void connectPushSettings(app);
   if(page==='reviews'||page==='events'||(page==='quotes'&&id==='new')) void mountReviews(app,page,snapshot);
-  if (quotePage) connectQuotes(app, quotePage.quote, snapshot, render);
+  if (quotePage) connectQuotes(app, quotePage.quote, snapshot, render, quotePage.quotes || []);
   if (linkedReceiptPage) connectLinkedReceipts(app, receiptPage.rows);
   else if (receiptPage) connectReceipts(app, receiptPage.row, render, data.receiptWorkspaceAvailable);
   app.querySelectorAll('.mobile-nav details a').forEach(link => {

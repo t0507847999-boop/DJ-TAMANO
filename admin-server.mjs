@@ -225,7 +225,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     if (req.method === 'POST' && signingPath && validId(signingPath[2])) {
       return signing.admin(req, res, signingPath[1], signingPath[2], actor, repository, json);
     }
-    const recyclePath = /^\/admin\/api\/recycle\/(customers|events|contracts)\/([a-f\d-]{36})$/i.exec(path);
+    const recyclePath = /^\/admin\/api\/recycle\/(customers|events|contracts|quotes)\/([a-f\d-]{36})$/i.exec(path);
     if (recyclePath && req.method === 'POST' && validId(recyclePath[2])) {
       const { action, allowLinks } = await readJson(req);
       if (!['restore', 'recycle'].includes(action)) throw invalid();

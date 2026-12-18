@@ -1,6 +1,9 @@
 import { defaults } from './quote-defaults.mjs';
 import { request } from './runtime.mjs';
 import { escape, displayDate, money } from './ui.mjs';
+import { recycleButton, restoreButton } from './recycle.mjs';
+
+const normalizeText = value => String(value || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 const labels = { draft: 'טיוטה', sent: 'ממתינה לאישור', accepted: 'אושרה', converted: 'הומרה לחוזה' };
 const selectedId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
@@ -70,23 +73,28 @@ function formContent(quote, snapshot) {
 
 function quoteActions(quote) {
   const path = '/admin/api/' + endpoint(quote.id) + '/document';
+  const recycled = Boolean(quote.recycled_at);
+  const canEdit = !recycled && (quote.state === 'draft' || quote.state === 'sent');
   return `<section class="panel section">
     <div class="section-head"><div><h2>${escape(quote.content.couple)}</h2>
-      <p class="muted">${displayDate(quote.content.date)} · ${money(quote.content.totalCents)}</p></div>
-      <span class="status">${labels[quote.state] || ''}</span></div>
-    <div class="actions">
+      <p class="muted">${quote.quote_number != null ? `הצעה <bdi>#${escape(quote.quote_number)}</bdi> · ` : ''}${displayDate(quote.content.date)} · ${money(quote.content.totalCents)}${quote.accepted_at ? ' · אושרה ב־' + displayDate(quote.accepted_at) : ''}</p></div>
+      <div class="quote-badges">${recycled ? '<span class="status s3">בסל המיחזור</span>' : ''}<span class="status" data-quote-status>${labels[quote.state] || ''}</span></div></div>
+    ${recycled ? '<p class="notice">הצעת המחיר נמצאת בסל המיחזור. הקישור שנשלח ללקוח בוטל. ניתן לצפות במסמך ולהוריד PDF, או לשחזר את ההצעה כדי להפיק קישור חדש.</p>' : ''}
+    <div class="actions quote-card-actions">
       <a class="quiet" href="${path}" target="_blank" rel="noopener">תצוגה מקדימה</a>
       <a class="quiet" href="${path}?format=pdf">הורדת PDF</a>
       <button type="button" class="quiet" id="quote-share" hidden>הכנת PDF לשיתוף</button>
-      ${quote.state === 'draft' || quote.state === 'sent' ? '<button type="button" class="primary" data-quote-action="issue">הפקת קישור אישי לאישור</button>' : ''}
-      ${quote.state === 'accepted' ? '<button type="button" class="primary" data-quote-action="convert">המרה לחוזה</button>' : ''}
+      ${canEdit ? '<button type="button" class="primary" data-quote-action="issue">הפקת קישור אישי לאישור</button>' : ''}
+      ${!recycled && !canEdit ? '<button type="button" class="quiet" data-quote-action="issue">הפקת קישור חדש להצעה</button>' : ''}
+      ${!recycled && quote.state === 'accepted' ? '<button type="button" class="primary" data-quote-action="convert">המרה לחוזה</button>' : ''}
       ${quote.contract_id ? `<a class="primary" href="/admin/sign/?contract=${encodeURIComponent(quote.contract_id)}">פתיחת החוזה</a>` : ''}
+      ${recycled ? restoreButton('quotes', quote.id) : quote.recycleAvailable ? recycleButton('quotes', quote.id) : ''}
     </div>
-    <div class="quote-link" id="quote-link" hidden><label>קישור אישי לאישור ההצעה<input readonly dir="ltr"></label>
+    ${recycled ? '' : `<div class="quote-link" id="quote-link" hidden><label>קישור אישי להצעת המחיר<input readonly dir="ltr"></label>
       <div class="actions"><button type="button" class="quiet" id="quote-copy">העתקת קישור</button>
         <a id="quote-whatsapp" class="quiet" target="_blank" rel="noopener noreferrer">פתיחת הודעה בוואטסאפ</a></div>
       <p class="muted">הקישור זמין ל־14 ימים. הפקת קישור חדש או עריכת ההצעה מבטלת את הקישור הקודם.</p>
-    </div>
+    </div>`}
   </section>`;
 }
 
@@ -103,16 +111,31 @@ export async function quotesPage(id, snapshot, page = 0) {
     }
     if (selectedId.test(id || '')) {
       quote = await (await request(endpoint(id))).json();
-      return { quote, html: quoteActions(quote) + (['draft','sent'].includes(quote.state)
+      const backHref = quote.recycled_at ? '#recycle' : '#quotes';
+      const backLabel = quote.recycled_at ? 'חזרה לסל המיחזור' : 'חזרה להצעות';
+      return { quote, quotes: [quote], html: quoteActions(quote) + (!quote.recycled_at && ['draft','sent'].includes(quote.state)
         ? '<section class="panel section">' + formContent(quote,snapshot) + '</section>'
-        : '<a class="quiet" href="#quotes">חזרה להצעות</a>') };
+        : `<a class="quiet" href="${backHref}">${backLabel}</a>`) };
     }
-    const { quotes, next } = await (await request('quotes?page=' + page)).json();
-    return { html: `<section class="panel section">
+    const { quotes, next, recycleAvailable } = await (await request('quotes?page=' + page)).json();
+    return { quotes, html: `<section class="panel section">
       <div class="section-head"><h2>הצעות מחיר לחתונות</h2><a class="primary" href="#quotes/new">הצעה חדשה</a></div>
-      ${quotes.length ? `<ul class="quote-list">${quotes.map(item => `<li><a href="${viewLink(item.id)}">
-        <strong>${escape(item.content.couple)}</strong><span>${displayDate(item.content.date)} · ${money(item.content.totalCents)}</span></a>
-        <span class="status">${labels[item.state] || ''}</span></li>`).join('')}</ul>` : '<p class="empty">אין הצעות מחיר להצגה.</p>'}
+      ${quotes.length ? `<div class="quote-search" role="search">
+        <input id="quote-query" type="search" aria-label="חיפוש הצעות מחיר" autocomplete="off" placeholder="חיפוש לפי שם לקוח או מספר הצעה">
+        <button type="button" class="quiet" id="clear-quotes">ניקוי</button>
+        <span id="quote-count" role="status"></span>
+      </div>
+      <ul class="quote-list">${quotes.map(item => `<li data-quote-id="${escape(item.id)}">
+        <a class="quote-item-link" href="${viewLink(item.id)}">
+          <strong>${escape(item.content.couple)}</strong>
+          <span>${item.quote_number != null ? `הצעה <bdi>#${escape(item.quote_number)}</bdi> · ` : ''}${displayDate(item.content.date)} · ${money(item.content.totalCents)}</span>
+        </a>
+        <div class="quote-row-actions">
+          <span class="status">${labels[item.state] || ''}</span>
+          ${recycleAvailable ? recycleButton('quotes', item.id) : ''}
+        </div>
+      </li>`).join('')}</ul>
+      <p id="quote-empty" class="empty" hidden>לא נמצאו הצעות מחיר תואמות.</p>` : '<p class="empty">אין הצעות מחיר להצגה.</p>'}
       <div class="actions">
         ${page ? `<a class="quiet" href="#quotes/page-${page - 1}">הקודמות</a>` : ''}
         ${next ? `<a class="quiet" href="#quotes/page-${page + 1}">הבאות</a>` : ''}
@@ -125,7 +148,49 @@ export async function quotesPage(id, snapshot, page = 0) {
 const navigate = id => { location.hash = viewLink(id); };
 const errors = '<p id="quote-feedback" class="notice" role="status" hidden></p>';
 
-export function connectQuotes(root, quote, snapshot, rerender) {
+function connectQuoteSearch(root, quotes, snapshot) {
+  const input = root.querySelector('#quote-query');
+  if (!input) return;
+  const clear = root.querySelector('#clear-quotes');
+  const countEl = root.querySelector('#quote-count');
+  const emptyEl = root.querySelector('#quote-empty');
+  const allEvents = [...(snapshot.events || []), ...(snapshot.trash?.events || [])];
+  const byId = new Map(quotes.map(item => [item.id, item]));
+  const rows = [...root.querySelectorAll('.quote-list li')].map(row => {
+    const item = byId.get(row.dataset.quoteId);
+    const event = item ? allEvents.find(ev => ev.id === item.event_id) : null;
+    const customer = event ? snapshot.customers.find(c => c.id === event.customerId) : null;
+    const num = item?.quote_number != null ? String(item.quote_number) : '';
+    const texts = [
+      item?.content?.couple,
+      customer?.names,
+      customer?.businessName,
+    ].map(normalizeText).filter(Boolean);
+    return { row, texts, num };
+  });
+  function filter() {
+    const raw = input.value;
+    const q = normalizeText(raw);
+    const numMatch = /^(?:הצעה\s*)?#?\s*([0-9]+)$/.exec(q);
+    const numQuery = numMatch ? numMatch[1] : '';
+    let count = 0;
+    for (const item of rows) {
+      const match = !q
+        || item.texts.some(text => text.includes(q))
+        || (numQuery && item.num.includes(numQuery));
+      item.row.hidden = !match;
+      if (match) count++;
+    }
+    countEl.textContent = 'תוצאות: ' + count;
+    if (emptyEl) emptyEl.hidden = count > 0 || !rows.length;
+    clear.disabled = !raw;
+  }
+  input.oninput = filter;
+  clear.onclick = () => { input.value = ''; filter(); input.focus(); };
+  filter();
+}
+
+export function connectQuotes(root, quote, snapshot, rerender, quotes = []) {
   root.querySelector('.page-head').insertAdjacentHTML('afterend', errors);
   const feedback = root.querySelector('#quote-feedback');
   const tell = (text, failure = false) => {
@@ -140,6 +205,8 @@ export function connectQuotes(root, quote, snapshot, rerender) {
     catch (error) { tell(error.message, true); }
     finally { button.disabled = false; }
   };
+
+  if (!quote && quotes.length) connectQuoteSearch(root, quotes, snapshot);
 
   const form = root.querySelector('#quote-form');
   if (form) {
@@ -197,6 +264,11 @@ export function connectQuotes(root, quote, snapshot, rerender) {
       location.assign('/admin/sign/?contract=' + encodeURIComponent(result.contractId));
       return;
     }
+    if (quote.state === 'draft') {
+      quote.state = 'sent';
+      const badge = root.querySelector('[data-quote-status]');
+      if (badge) badge.textContent = labels.sent;
+    }
     const panel = root.querySelector('#quote-link');
     panel.hidden = false;
     const input = panel.querySelector('input');
@@ -206,7 +278,10 @@ export function connectQuotes(root, quote, snapshot, rerender) {
       catch { input.select(); tell('הקישור מסומן ואפשר להעתיק אותו.'); }
     };
     const wa = new URL('https://wa.me/' + quote.content.customerPhoneIntl);
-    wa.searchParams.set('text', 'שלום, הצעת המחיר לחתונה שלכם מוכנה לעיון ולאישור: ' + result.link);
+    const waText = ['accepted', 'converted'].includes(quote.state)
+      ? 'שלום, קישור מעודכן לצפייה בהצעת המחיר שאושרה: ' + result.link
+      : 'שלום, הצעת המחיר לחתונה שלכם מוכנה לעיון ולאישור: ' + result.link;
+    wa.searchParams.set('text', waText);
     root.querySelector('#quote-whatsapp').href = wa.href;
     tell('הקישור האישי נוצר.');
   });
