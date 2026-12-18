@@ -10,6 +10,7 @@ import { createSignaturePush, normalizeSubscription } from './push-server.mjs';
 import { createQuotes } from './quote-server.mjs';
 import { createReceipts } from './receipt-server.mjs';
 import { createLinkedReceipts, linkedReceiptsEnabled } from './linked-receipt-server.mjs';
+import { createGoogleCalendar } from './google-calendar-server.mjs';
 import { kinds, statuses } from './admin/data.mjs';
 
 const cookieName = 'tamano_admin';
@@ -51,8 +52,9 @@ function validRecord(collection, item) {
     (item.notes === undefined || (typeof item.notes === 'string' && item.notes.length <= 12000));
 }
 
-async function readJson(req) {
-  if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') throw invalid();
+async function readJson(req, { allowTextPlain = false } = {}) {
+  const contentType = req.headers['content-type']?.split(';')[0].trim();
+  if (contentType !== 'application/json' && !(allowTextPlain && contentType === 'text/plain')) throw invalid();
   if (Number(req.headers['content-length']) > 65536) throw new HttpError(413, 'הבקשה גדולה מדי.');
   const chunks = [];
   let size = 0;
@@ -72,7 +74,7 @@ async function readJson(req) {
   } catch { throw invalid(); }
 }
 
-export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signingMode, pdfRenderer, whatsappWorker } = {}) {
+export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signingMode, pdfRenderer, whatsappWorker, googleCalendar: googleCalendarOverride } = {}) {
   const sessions = sessionStore('tamano:admin:' + origin, redis);
   const refreshing = new Map();
   const fetchWithTimeout = (input, init) => fetch(input, {
@@ -91,6 +93,15 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
   const quotes = createQuotes({ service, origin, signaturePush, redis, HttpError, readJson });
   const receipts = createReceipts({ HttpError, readJson });
   const linkedReceipts = createLinkedReceipts({ HttpError, readJson, origin });
+  const googleCalendar = googleCalendarOverride || createGoogleCalendar();
+  const calendarSyncLocks = new Map();
+  const withCalendarLock = async (eventId, task) => {
+    const previous = calendarSyncLocks.get(eventId) || Promise.resolve();
+    const next = previous.catch(() => {}).then(task);
+    calendarSyncLocks.set(eventId, next);
+    try { return await next; }
+    finally { if (calendarSyncLocks.get(eventId) === next) calendarSyncLocks.delete(eventId); }
+  };
   const signing = createSigning({ service, origin, HttpError, readJson, draftWriter, redis, signingMode, pdfRenderer, whatsappWorker, signaturePush });
   const setCookie = (res, value, lifetime) => res.setHeader('Set-Cookie',
     `${cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/admin; Max-Age=${lifetime}${origin.startsWith('https:') ? '; Secure' : ''}`);
@@ -217,9 +228,104 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
       const snapshot = await repository.snapshot();
       snapshot.receiptExamplesAvailable = process.env.RECEIPT_EXAMPLES_ENABLED === 'true';
       snapshot.receiptWorkspaceAvailable = linkedReceiptsEnabled();
+      snapshot.googleCalendarConfigured = googleCalendar.enabled;
+      snapshot.googleCalendarReadEnabled = googleCalendar.readEnabled;
       const signing = await signingStates(client);
       for (const contract of snapshot.contracts) Object.assign(contract, signing.get(contract.id));
       return json(res, 200, snapshot);
+    }
+    if (path === '/admin/api/calendar/busy' && req.method === 'GET') {
+      const force = new URL(req.url, origin).searchParams.get('refresh') === '1';
+      return json(res, 200, await googleCalendar.busyDates({ force }));
+    }
+    if (path === '/admin/api/calendar/sync' && req.method === 'POST') {
+      const body = await readJson(req, { allowTextPlain: true });
+      const id = body.id;
+      if (!validId(id)) throw invalid();
+      const requestedAction = body.action === 'delete' ? 'delete' : 'upsert';
+      return json(res, 200, await withCalendarLock(id, async () => {
+        const loaded = await repository.eventWithCustomer(id);
+        if (!loaded) throw new HttpError(404, 'האירוע לא נמצא.');
+        const { event, customer } = loaded;
+        if (requestedAction === 'delete' || event.status === 'בוטל') {
+          if (!googleCalendar.enabled) {
+            return { ok: false, configured: false, status: null, message: 'סנכרון יומן Google טרם הוגדר בשרת.' };
+          }
+          const del = await googleCalendar.deleteEventFromGoogleCalendar({
+            eventId: event.googleEventId || '',
+            crmEventId: id,
+            date: event.date || '',
+          });
+          if (del.ok) {
+            await repository.updateEventGoogleSync(id, {
+              googleEventId: null,
+              googleEventLink: null,
+              googleSyncStatus: null,
+              googleSyncedAt: null,
+            });
+            return {
+              ok: true,
+              configured: true,
+              deleted: del.deleted,
+              status: null,
+              message: 'האירוע בוטל והוסר מיומן Google.',
+            };
+          }
+          await repository.updateEventGoogleSync(id, { googleSyncStatus: 'pending' });
+          return {
+            ok: false,
+            configured: true,
+            status: 'pending',
+            message: 'האירוע בוטל באפליקציה, אך ההסרה מיומן Google ממתינה לסנכרון.',
+          };
+        }
+        const clientName = customer?.names || body.clientName || '';
+        const clientPhone = customer?.phone || body.clientPhone || '';
+        const title = typeof body.title === 'string' && body.title.trim()
+          ? body.title.trim().slice(0, 254)
+          : `${event.kind} · ${clientName || event.venue}`;
+        const notes = typeof body.notes === 'string'
+          ? body.notes.trim().slice(0, 2000)
+          : `סטטוס: ${event.status}${event.end ? '' : ' · ללא הגבלת שעת סיום'}`;
+        const result = await googleCalendar.syncEventToGoogleCalendar({
+          title,
+          date: event.date,
+          startTime: event.start || '',
+          endTime: event.end || '',
+          location: event.venue || '',
+          clientName,
+          clientPhone,
+          notes,
+          eventId: event.googleEventId || '',
+          crmEventId: id,
+        });
+        if (!result.configured) {
+          return { ok: false, configured: false, status: null, message: result.error };
+        }
+        if (result.ok) {
+          await repository.updateEventGoogleSync(id, {
+            googleEventId: result.eventId,
+            googleEventLink: result.htmlLink || null,
+            googleSyncStatus: 'synced',
+            googleSyncedAt: new Date().toISOString(),
+          });
+          return {
+            ok: true,
+            configured: true,
+            status: 'synced',
+            eventId: result.eventId,
+            htmlLink: result.htmlLink || '',
+            message: 'האירוע סונכרן ליומן Google',
+          };
+        }
+        await repository.updateEventGoogleSync(id, { googleSyncStatus: 'pending' });
+        return {
+          ok: false,
+          configured: true,
+          status: 'pending',
+          message: 'האירוע נשמר באפליקציה, אך הסנכרון ליומן Google ממתין לסנכרון.',
+        };
+      }));
     }
     const signingPath = /^\/admin\/api\/signing\/(prepare|issue|whatsapp|whatsapp-manual|whatsapp-retry|revoke|cancel|supplier)\/([a-f\d-]{36})$/i.exec(path);
     if (req.method === 'POST' && signingPath && validId(signingPath[2])) {
@@ -229,8 +335,54 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     if (recyclePath && req.method === 'POST' && validId(recyclePath[2])) {
       const { action, allowLinks } = await readJson(req);
       if (!['restore', 'recycle'].includes(action)) throw invalid();
-      const status = await repository.recycle(recyclePath[1], recyclePath[2], action === 'restore', allowLinks === true);
+      const collection = recyclePath[1];
+      const targetId = recyclePath[2];
+      const status = await repository.recycle(collection, targetId, action === 'restore', allowLinks === true);
       if (status === 'missing') throw new HttpError(404, 'הרשומה לא נמצאה.');
+      if (collection === 'events' && status === 'ok' && googleCalendar.enabled) {
+        await withCalendarLock(targetId, async () => {
+          try {
+            const loaded = await repository.eventWithCustomer(targetId);
+            if (!loaded) return;
+            const { event, customer } = loaded;
+            if (action === 'recycle') {
+              if (event.googleEventId || event.googleSyncStatus === 'synced') {
+                await googleCalendar.deleteEventFromGoogleCalendar({
+                  eventId: event.googleEventId || '',
+                  crmEventId: targetId,
+                  date: event.date || '',
+                });
+              }
+            } else if (event.status !== 'בוטל') {
+              const clientName = customer?.names || '';
+              const synced = await googleCalendar.syncEventToGoogleCalendar({
+                title: `${event.kind} · ${clientName || event.venue}`,
+                date: event.date,
+                startTime: event.start || '',
+                endTime: event.end || '',
+                location: event.venue || '',
+                clientName,
+                clientPhone: customer?.phone || '',
+                notes: `סטטוס: ${event.status}${event.end ? '' : ' · ללא הגבלת שעת סיום'}`,
+                eventId: event.googleEventId || '',
+                crmEventId: targetId,
+              });
+              if (synced.ok) {
+                await repository.updateEventGoogleSync(targetId, {
+                  googleEventId: synced.eventId,
+                  googleEventLink: synced.htmlLink || null,
+                  googleSyncStatus: 'synced',
+                  googleSyncedAt: new Date().toISOString(),
+                });
+              } else {
+                await repository.updateEventGoogleSync(targetId, { googleSyncStatus: 'pending' });
+              }
+            }
+          } catch {
+            // Do not block recycle/restore if Google Calendar is temporarily unreachable.
+          }
+        });
+      }
       return json(res, 200, { status });
     }
     const records = /^\/admin\/api\/records\/(customers|events|contracts|payments)$/.exec(path);
@@ -256,6 +408,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
             return json(res, 200, { ok: true, id, pdfStatus: 'pending' });
           }
         }
+        return json(res, 200, { ok: true, id });
       }
       return json(res, 200, { ok: true });
     }

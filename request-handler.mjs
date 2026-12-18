@@ -11,7 +11,7 @@ const types = {
   '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
-const staticAdmin = new Set(['admin/reviews.mjs','admin/reviews.css','admin/thanks.html','admin/thanks.mjs','admin/tamano-2026.png','admin/logo-mark.webp','admin/admin.css', 'admin/app.mjs', 'admin/data.mjs',
+const staticAdmin = new Set(['admin/reviews.mjs','admin/reviews.css','admin/thanks.html','admin/thanks.mjs','admin/tamano-2026.png','admin/logo-mark.webp','admin/admin.css', 'admin/app.mjs', 'admin/data.mjs', 'admin/google-calendar.mjs',
   'admin/receipt-ui.mjs', 'admin/linked-receipt-ui.mjs',
   'admin/runtime.mjs', 'admin/ui.mjs', 'admin/sign/sign.mjs', 'admin/login.mjs',
   'admin/sign/status.mjs', 'admin/sign/pad.mjs', 'admin/sign/customer.mjs',

@@ -1,6 +1,7 @@
 const fields = {
   customers: { businessName: 'business_name', companyNumber: 'company_number', names: 'names', phone: 'phone', email: 'email' },
-  events: { customerId: 'customer_id', kind: 'kind', date: 'event_date', venue: 'venue', start: 'starts_at', end: 'ends_at', status: 'status' },
+  events: { customerId: 'customer_id', kind: 'kind', date: 'event_date', venue: 'venue', start: 'starts_at', end: 'ends_at', status: 'status',
+    googleEventId: 'google_event_id', googleEventLink: 'google_event_link', googleSyncStatus: 'google_sync_status', googleSyncedAt: 'google_synced_at' },
   contracts: { eventId: 'event_id', names: 'names', phone: 'phone', email: 'email', kind: 'kind',
     date: 'event_date', venue: 'venue', start: 'starts_at', end: 'ends_at', total: 'total', deposit: 'deposit',
     terms: 'terms', templateId: 'template_id', templateVersion: 'template_version', version: 'version',
@@ -30,7 +31,8 @@ export function repositoryFor(client) {
   function payload(collection, record) {
     const values = Object.fromEntries(Object.entries(fields[collection])
       .filter(([field]) => !['signedAt', 'signedPdfPath', 'signedPdfHash', 'terms', 'templateId',
-        'templateVersion', 'version', 'number', 'agreementDate'].includes(field))
+        'templateVersion', 'version', 'number', 'agreementDate',
+        'googleEventId', 'googleEventLink', 'googleSyncStatus', 'googleSyncedAt'].includes(field))
         .map(([field, column]) => [column, field === 'end' ? record[field] || null : record[field]]));
     if (Object.hasOwn(fields[collection], 'email')) {
       const email = record.email?.trim();
@@ -149,6 +151,34 @@ export function repositoryFor(client) {
       const values = payload(collection, record);
       const query = record.id === 'new' ? table.insert(values) : table.update(values).eq('id', record.id);
       return checked(await query.select('id').single()).id;
+    },
+    async eventWithCustomer(id) {
+      const row = checked(await client.from('events')
+        .select(['id', ...Object.values(fields.events)].join(','))
+        .eq('id', id).maybeSingle());
+      if (!row) return null;
+      const event = fromRow('events', row);
+      const customerRow = checked(await client.from('customers')
+        .select('id,names,phone,email,business_name')
+        .eq('id', event.customerId).maybeSingle());
+      return {
+        event,
+        customer: customerRow ? {
+          id: customerRow.id,
+          names: customerRow.names,
+          phone: customerRow.phone,
+          email: customerRow.email,
+          businessName: customerRow.business_name,
+        } : null,
+      };
+    },
+    async updateEventGoogleSync(id, { googleEventId, googleEventLink, googleSyncStatus, googleSyncedAt }) {
+      const values = {};
+      if (googleEventId !== undefined) values.google_event_id = googleEventId;
+      if (googleEventLink !== undefined) values.google_event_link = googleEventLink;
+      if (googleSyncStatus !== undefined) values.google_sync_status = googleSyncStatus;
+      if (googleSyncedAt !== undefined) values.google_synced_at = googleSyncedAt;
+      checked(await client.from('events').update(values).eq('id', id));
     },
     async addPayment(payment) {
       checked(await client.from('payments').insert(payload('payments', payment)));

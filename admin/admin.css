@@ -103,6 +103,13 @@ output { display: block; color: var(--muted); }
 .weekday { text-align: center; color: var(--muted); }
 .day { border: 1px solid var(--line); background: #151517; min-height: 84px; padding: .35rem; border-radius: 7px; overflow: hidden; }
 .day.today { border-color: var(--accent); }
+.day.google-busy { background: #1d1719; }
+.google-busy-tag { display: block; margin-top: 3px; padding: .1rem .3rem; border-radius: 4px; font-size: .78rem;
+  background: #3d2329; color: #ffb7be; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sync-badge { display: inline-block; margin-inline-start: .35rem; border-radius: 14px; padding: .1rem .5rem;
+  font-size: .78rem; text-decoration: none; white-space: nowrap; }
+.sync-badge.synced { background: #1d362d; color: #9df0c4; border: 1px solid #2d5a49; }
+.sync-badge.pending { background: #3d2e1b; color: #ffd48a; border: 1px solid #6b4e27; }
 .day a { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .875rem;
   background: #372229; border-radius: 4px; padding-inline: .3em; margin-top: 3px; }
 .month-list { margin-block-start: 1.5rem; }

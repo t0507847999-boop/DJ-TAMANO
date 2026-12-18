@@ -25,3 +25,7 @@ services:
         value: 'false'
       - key: RECEIPT_WORKSPACE_ENABLED
         value: 'true'
+      - key: GOOGLE_CALENDAR_API_URL
+        sync: false
+      - key: GOOGLE_CALENDAR_API_SECRET
+        sync: false

@@ -6,6 +6,7 @@ import { recycleButton, restoreButton, confirmRecycle } from './recycle.mjs';
 import { connectPushSettings, pushSettingsPanel } from './push-settings.mjs';
 import {mountReviews} from './reviews.mjs';
 import { quotesPage, connectQuotes } from './quote-ui.mjs';
+import { syncEventToGoogleCalendar, fetchGoogleBusyDates, shouldSyncEvent } from './google-calendar.mjs';
 import { receiptsPage, connectReceipts } from './receipt-ui.mjs';
 import { linkedReceiptsPage, connectLinkedReceipts, receiptMethods } from './linked-receipt-ui.mjs';
 import { managerContractPath } from './contract-route.mjs';
@@ -20,11 +21,13 @@ let data;
 let editing;
 let activeQuotes = [];
 let renderVersion = 0;
-let calendarDate = new Date();
-let calendarMode = 'month';
 let today = dateKey();
+let calendarDate = new Date(today + 'T12:00:00');
+let calendarMode = 'month';
+let googleBusyDates = new Set();
+let googleBusyLoaded = false;
 const archive = { query: '', kind: '', balance: '' };
-const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12);
 const shortDate = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const editButton = id => `<button class="quiet" data-edit="${escape(id)}">עריכה</button>`;
@@ -42,11 +45,34 @@ function balanceFor(contract) {
   return balance;
 }
 
+function syncBadge(event) {
+  if (event.googleSyncStatus === 'pending') {
+    return ' <span class="sync-badge pending" title="ממתין לסנכרון ליומן Google">ממתין לסנכרון</span>';
+  }
+  if (event.googleSyncStatus === 'synced' || event.googleEventId) {
+    return event.googleEventLink
+      ? ` <a class="sync-badge synced" href="${escape(event.googleEventLink)}" target="_blank" rel="noopener" title="סונכרן ליומן Google">✓ Google</a>`
+      : ' <span class="sync-badge synced" title="סונכרן ליומן Google">✓ Google</span>';
+  }
+  return '';
+}
+
+function googleSyncButton(event) {
+  if (!data.googleCalendarConfigured) return '';
+  if (event.googleSyncStatus === 'pending') {
+    return ` <button class="quiet" type="button" data-google-sync="${escape(event.id)}">נסה סנכרון שוב</button>`;
+  }
+  if (event.status !== 'בוטל' && !event.googleEventId) {
+    return ` <button class="quiet" type="button" data-google-sync="${escape(event.id)}">סנכרון ל־Google</button>`;
+  }
+  return '';
+}
+
 function eventTable(events, editable = false) {
   return table(['לקוחות', 'תאריך', 'סוג אירוע', 'מקום', 'שעות', 'סטטוס', ...(editable ? ['פעולות'] : [])],
     events.map(event => [escape(nameOf(event.customerId)), displayDate(event.date), escape(event.kind),
-      escape(event.venue), `<bdi>${escape(event.start)}</bdi>${event.end ? `–<bdi>${escape(event.end)}</bdi>` : ' · ללא הגבלת שעת סיום'}`, status(event.status),
-      ...(editable ? [editButton(event.id) + ' ' + trashAction('events', event.id) + receiptEntry('event', event.id) + '<div data-invite="'+escape(event.id)+'"></div>'] : [])]));
+      escape(event.venue), `<bdi>${escape(event.start)}</bdi>${event.end ? `–<bdi>${escape(event.end)}</bdi>` : ' · ללא הגבלת שעת סיום'}`, status(event.status) + syncBadge(event),
+      ...(editable ? [editButton(event.id) + ' ' + trashAction('events', event.id) + googleSyncButton(event) + receiptEntry('event', event.id) + '<div data-invite="'+escape(event.id)+'"></div>'] : [])]));
 }
 
 function receiptEntry(source, id) {
@@ -95,8 +121,8 @@ function dashboard() {
 function calendar() {
   const weekly = calendarMode === 'week';
   const first = weekly ? addDays(calendarDate, -calendarDate.getDay()) :
-    new Date(calendarDate.getFullYear(), calendarDate.getMonth(), 1);
-  const last = weekly ? addDays(first, 6) : new Date(first.getFullYear(), first.getMonth() + 1, 0);
+    new Date(calendarDate.getFullYear(), calendarDate.getMonth(), 1, 12);
+  const last = weekly ? addDays(first, 6) : new Date(first.getFullYear(), first.getMonth() + 1, 0, 12);
   const events = sortedEvents().filter(event => event.date >= dateKey(first) && event.date <= dateKey(last));
   const byDay = new Map();
   for (const event of events) {
@@ -106,9 +132,12 @@ function calendar() {
   const cells = Array(weekly ? 0 : first.getDay()).fill('<div class="blank" aria-hidden="true"></div>');
   for (let day = first; day <= last; day = addDays(day, 1)) {
     const key = dateKey(day);
-    cells.push(`<div class="day ${key === today ? 'today' : ''}"><time datetime="${key}">${day.getDate()}</time>
-      ${(byDay.get(key) || []).map(event => `<a href="#events/${encodeURIComponent(event.id)}" title="${escape(nameOf(event.customerId))}">
-        <bdi>${escape(event.start)}</bdi><span> ${escape(event.kind)}</span></a>`).join('')}</div>`);
+    const dayEvents = byDay.get(key) || [];
+    const googleBusy = googleBusyDates.has(key);
+    cells.push(`<div class="day ${key === today ? 'today' : ''} ${googleBusy ? 'google-busy' : ''}"><time datetime="${key}">${day.getDate()}</time>
+      ${dayEvents.map(event => `<a href="#events/${encodeURIComponent(event.id)}" title="${escape(nameOf(event.customerId))}">
+        <bdi>${escape(event.start)}</bdi><span> ${escape(event.kind)}</span></a>`).join('')}
+      ${googleBusy && !dayEvents.length ? '<span class="google-busy-tag">תפוס ב־Google</span>' : ''}</div>`);
   }
   const title = weekly ? shortDate.formatRange(first, last) :
     new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(first);
@@ -118,7 +147,8 @@ function calendar() {
       <button class="quiet" data-calendar-mode="week" aria-pressed="${weekly}">שבוע</button></div></div>
     <div class="actions calendar-controls"><button class="quiet" data-calendar-offset="-1">${weekly ? 'שבוע קודם' : 'חודש קודם'}</button>
     <button class="quiet" data-calendar-offset="0">היום</button>
-    <button class="quiet" data-calendar-offset="1">${weekly ? 'שבוע הבא' : 'חודש הבא'}</button></div>
+    <button class="quiet" data-calendar-offset="1">${weekly ? 'שבוע הבא' : 'חודש הבא'}</button>
+    ${data.googleCalendarReadEnabled ? '<button class="quiet" type="button" id="refresh-google-calendar">רענון מיומן Google</button>' : ''}</div>
     <div class="calendar ${weekly ? 'calendar-week' : ''}">${['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'].map(day => `<div class="weekday">${day}</div>`).join('')}${cells.join('')}</div>
     <h2 class="month-list">${weekly ? 'אירועי השבוע' : 'אירועי החודש'}</h2>${eventTable(events)}</section>`;
 }
@@ -339,6 +369,7 @@ async function changeRecycle(button, page) {
       result = await repository.recycle(collection, item.id, 'recycle', true);
     }
     if (result.status !== 'ok') throw new Error('לא ניתן לעדכן את סל המיחזור.');
+    if (collection === 'events') googleBusyLoaded = false;
     editing = null;
     if (location.hash.includes('/') && !(collection === 'quotes' && restore)) {
       history.replaceState(null, '', '#' + page);
@@ -420,11 +451,36 @@ function connectForm(page) {
         }
         await repository.addPayment(record);
       } else {
+        const isNew = editing === 'new';
+        const previousEvent = page === 'events' && !isNew ? data.events.find(item => item.id === editing) : null;
         const result = await repository.save(page, { ...record, id: editing });
         if (page === 'contracts' && result.pdfStatus !== 'stored') {
           message = result.pdfStatus === 'download-only'
             ? 'החוזה נשמר. ה־PDF זמין להורדה, אך טרם נשמר באחסון הפרטי.'
             : 'החוזה נשמר. הפקת ה־PDF עדיין ממתינה. אפשר לנסות שוב ממסך החוזה.';
+        } else if (page === 'events' && data.googleCalendarConfigured && shouldSyncEvent({ isNew, previous: previousEvent, saved: record })) {
+          const customer = data.customers.find(item => item.id === record.customerId);
+          const isCancel = record.status === 'בוטל';
+          const sync = await syncEventToGoogleCalendar({
+            id: result.id || editing,
+            action: isCancel ? 'delete' : 'upsert',
+            title: `${record.kind} · ${customer?.names || record.venue}`,
+            date: record.date,
+            startTime: record.start || '',
+            endTime: record.end || '',
+            location: record.venue || '',
+            clientName: customer?.names || '',
+            clientPhone: customer?.phone || '',
+            notes: `סטטוס: ${record.status}${record.end ? '' : ' · ללא הגבלת שעת סיום'}`,
+            eventId: previousEvent?.googleEventId || '',
+          });
+          googleBusyLoaded = false;
+          if (sync.ok) {
+            if (!isCancel) googleBusyDates.add(record.date);
+            message = isCancel ? 'האירוע בוטל והוסר מיומן Google.' : 'האירוע נשמר. האירוע סונכרן ליומן Google';
+          } else if (sync.configured) {
+            message = sync.message || 'האירוע נשמר באפליקציה, אך הסנכרון ליומן Google ממתין לסנכרון.';
+          }
         }
       }
       if (location.hash.includes('/')) location.hash = page;
@@ -474,6 +530,14 @@ async function render(message = '') {
   if (page === 'events' && id && data.events.some(event => event.id === id)) editing = id;
   const create = { customers: 'לקוח חדש', events: 'אירוע חדש', contracts: 'חוזה חדש', payments: 'רישום תשלום' }[page];
   const action = create ? `<button class="primary" data-new>＋ ${create}</button>` : '';
+  if (page === 'calendar' && snapshot.googleCalendarReadEnabled && !googleBusyLoaded) {
+    const busy = await fetchGoogleBusyDates();
+    if (version !== renderVersion) return;
+    if (busy.ok) {
+      googleBusyDates = busy.busyDates;
+      googleBusyLoaded = true;
+    }
+  }
   const quotePage = page === 'quotes' ? await quotesPage(id, snapshot,
     /^page-\d+$/.test(id || '') ? Number(id.slice(5)) : 0) : null;
   activeQuotes = quotePage?.quotes || (quotePage?.quote ? [quotePage.quote] : []);
@@ -506,9 +570,44 @@ async function render(message = '') {
     <p class="error" id="mutation-error" role="alert"></p>
     ${message ? `<p class="notice" role="status">${escape(message)}</p>` : ''}${content}</div></div>`;
   app.onclick = event => {
+    const syncBtn = event.target.closest('[data-google-sync]');
+    if (syncBtn && !syncBtn.disabled) {
+      void (async () => {
+        const error = app.querySelector('#mutation-error');
+        error.textContent = '';
+        syncBtn.disabled = true;
+        try {
+          const sync = await syncEventToGoogleCalendar({ id: syncBtn.dataset.googleSync });
+          if (sync.ok) {
+            const ev = data.events.find(item => item.id === syncBtn.dataset.googleSync);
+            if (ev?.date) googleBusyDates.add(ev.date);
+          }
+          await render(sync.ok ? 'האירוע סונכרן ליומן Google' : sync.message);
+        } catch (failure) {
+          error.textContent = failure.message;
+          syncBtn.disabled = false;
+        }
+      })();
+      return;
+    }
     const button = event.target.closest('[data-recycle], [data-restore]');
     if (button && !button.disabled) void changeRecycle(button, page);
   };
+  const refreshGoogle = app.querySelector('#refresh-google-calendar');
+  if (refreshGoogle) {
+    refreshGoogle.onclick = async () => {
+      refreshGoogle.disabled = true;
+      const busy = await fetchGoogleBusyDates(true);
+      if (busy.ok) {
+        googleBusyDates = busy.busyDates;
+        googleBusyLoaded = true;
+        await render('יומן Google רוענן.');
+      } else {
+        refreshGoogle.disabled = false;
+        app.querySelector('#mutation-error').textContent = 'לא ניתן לרענן את יומן Google כרגע.';
+      }
+    };
+  }
   if (page === 'customers') connectCustomerSearch();
   connectInstall(app);
   if (page === 'settings') void connectPushSettings(app);
@@ -539,8 +638,8 @@ async function render(message = '') {
       if (button.dataset.calendarMode) calendarMode = button.dataset.calendarMode;
       else {
         const offset = Number(button.dataset.calendarOffset);
-        calendarDate = !offset ? new Date() : calendarMode === 'week' ? addDays(calendarDate, offset * 7) :
-          new Date(calendarDate.getFullYear(), calendarDate.getMonth() + offset, 1);
+        calendarDate = !offset ? new Date(today + 'T12:00:00') : calendarMode === 'week' ? addDays(calendarDate, offset * 7) :
+          new Date(calendarDate.getFullYear(), calendarDate.getMonth() + offset, 1, 12);
       }
       return render().catch(showFailure);
     };
