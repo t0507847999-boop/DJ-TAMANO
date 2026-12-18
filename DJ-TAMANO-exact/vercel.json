@@ -1,0 +1,1 @@
+{"crons":[{"path":"/api/instagram/refresh","schedule":"15 3 * * *"}]}

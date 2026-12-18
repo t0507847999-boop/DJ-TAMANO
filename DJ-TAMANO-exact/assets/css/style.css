@@ -556,6 +556,13 @@ em { font-style: normal; color: var(--red); }
   will-change: transform;
 }
 .hcard { position: relative; flex: none; }
+.ig-section[hidden] { display: none; }
+.ig-section { padding-block-start: 0; }
+.ig-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(10px,2vw,30px); margin-block-start: 2rem; }
+.ig-grid a { aspect-ratio: 4 / 5; background: var(--bg-2); border-radius: calc(var(--radius) - 6px); overflow: hidden; }
+.ig-grid img { inline-size: 100%; block-size: 100%; object-fit: contain; transition: opacity .3s var(--ease); }
+.ig-grid a:hover img { opacity: .85; }
+@media (max-width: 720px) { .ig-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 .hcard__media { position: relative; overflow: hidden; border-radius: calc(var(--radius) - 6px); block-size: 100%; background: var(--bg-2); }
 .hcard__media img { inline-size: 100%; block-size: 100%; object-fit: cover; transform: scale(1.2); will-change: transform; }
 .hcard figcaption {

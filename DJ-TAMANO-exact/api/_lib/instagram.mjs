@@ -1,0 +1,101 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { getCache } from '@vercel/functions';
+
+export const redirect = 'https://dj-tamano.vercel.app/api/instagram/callback';
+export const { META_APP_ID: app, META_CONFIG_ID: config, META_APP_SECRET: secret } = process.env;
+export const version = 'v25.0';
+export const ready = Boolean(app && config && secret);
+const key = () => createHash('sha256').update('dj-tamano/instagram/' + secret).digest();
+const cache = () => getCache();
+const slot = 'ig-dj_tamano1-' + app;
+const day = 86400;
+
+export function seal(record) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key(), iv);
+  const body = Buffer.concat([cipher.update(JSON.stringify(record)), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url');
+}
+function open(value) {
+  const bytes = Buffer.from(value, 'base64url');
+  const cipher = createDecipheriv('aes-256-gcm', key(), bytes.subarray(0, 12));
+  cipher.setAuthTag(bytes.subarray(12, 28));
+  return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]));
+}
+export async function read() {
+  const saved = process.env.INSTAGRAM_SEALED;
+  const cached = await cache().get(slot).catch(() => null);
+  const candidates = [];
+  for (const value of [cached, saved]) {
+    if (!value) continue;
+    try { candidates.push(open(value)); } catch {}
+  }
+  return candidates.sort((a,b) => b.issued - a.issued)[0];
+}
+async function store(record) {
+  const value = seal(record);
+  await cache().set(slot, value, { ttl: 30 * day });
+  return value;
+}
+async function graph(path, query, token) {
+  const url = new URL('https://graph.facebook.com/' + version + '/' + path);
+  url.search = new URLSearchParams(query);
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000),
+    headers: token ? {Authorization: 'Bearer ' + token} : {} });
+  if (!response.ok) throw Error('Meta request failed');
+  const data = await response.json();
+  if (data.error) throw Error('Meta rejected request');
+  return data;
+}
+async function exchange(params) {
+  const result = await graph('oauth/access_token', {client_id: app, client_secret: secret, ...params});
+  if (!result.access_token) throw Error('Missing token');
+  const issued = Date.now();
+  return { token: result.access_token, issued,
+    expires: result.expires_in > 0 ? issued + result.expires_in * 1000 : null };
+}
+export async function connect(code) {
+  const auth = await exchange({code, redirect_uri:redirect});
+  let after;
+  for (let i=0; i<15; i++) {
+    const page = await graph('me/assigned_instagram_accounts',
+      {fields:'id,username',limit:50,...(after ? {after} : {})},auth.token);
+    const account = page.data.find(a => a.username?.toLowerCase() === 'dj_tamano1');
+    if (account && /^\d+$/.test(account.id)) {
+      const old = await read();
+      if (old && old.id !== account.id) throw Error('Account mismatch');
+      const record = {...auth,id:account.id};
+      await media(record);
+      return store(record);
+    }
+    after = page.paging?.cursors?.after;
+    if (!after) break;
+  }
+  throw Error('Missing account');
+}
+export async function renew() {
+  const record = await read();
+  if (!record) return false;
+  if (record.expires && record.expires - Date.now() < 14 * day * 1000) {
+    const updated = {...await exchange({grant_type:'fb_exchange_token',fb_exchange_token:record.token}),id:record.id};
+    await media(updated);
+    await store(updated);
+  } else if (Date.now() - record.issued > 20 * day * 1000) {
+    await store(record);
+  }
+  return true;
+}
+export async function media({token,id}) {
+  const result = await graph(id+'/media',{fields:'media_type,media_url,thumbnail_url,permalink,caption',limit:6},token);
+  return result.data.flatMap(item => {
+    const image = item.media_type === 'VIDEO' ? item.thumbnail_url : item.media_url;
+    if (!/^https:\/\/(www\.)?instagram\.com\/(p|reel|tv)\//i.test(item.permalink) ||
+        !/^https:\/\/[\w.-]+\.(cdninstagram\.com|fbcdn\.net)\//i.test(image)) return [];
+    return [{image,link:item.permalink,alt:item.caption?.slice(0,150) || 'DJ TAMANO באינסטגרם'}];
+  });
+}
+export function headers(res) {
+  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('Referrer-Policy','no-referrer');
+  res.setHeader('X-Content-Type-Options','nosniff');
+}
