@@ -81,12 +81,12 @@
   <script>
     (() => {
       const loader = document.querySelector('.loader');
-      if (!document.documentElement.classList.contains('show-loader')) return loader.remove();
+      if (!loader || !document.documentElement.classList.contains('show-loader')) { loader?.remove(); return; }
       const count = loader.querySelector('.loader__count');
       const start = performance.now();
       function tick(now) {
         const value = Math.min(100, Math.max(0, Math.round((now - start) / 6)));
-        count.textContent = String(value).padStart(2, '0');
+        if (count) count.textContent = String(value).padStart(2, '0');
         if (value < 100 && loader.isConnected) requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
@@ -116,7 +116,7 @@
     <a class="btn btn--red btn--sm nav__cta magnetic" data-wa href="https://wa.me/972547619626" target="_blank"
       rel="noopener" data-cursor="וואטסאפ">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-        <use href="#i-wa" />
+        <use href="#i-wa"></use>
       </svg>
       <span>בדיקת תאריך</span>
     </a>
@@ -139,15 +139,15 @@
       <div class="socials">
         <a href="https://www.instagram.com/dj_tamano1/" target="_blank" rel="noopener" aria-label="אינסטגרם"><svg
             viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-ig" />
+            <use href="#i-ig"></use>
           </svg></a>
         <a href="https://www.tiktok.com/@dj_tamano" target="_blank" rel="noopener" aria-label="טיקטוק"><svg
             viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-tt" />
+            <use href="#i-tt"></use>
           </svg></a>
         <a href="https://www.facebook.com/DJTAMANO" target="_blank" rel="noopener" aria-label="פייסבוק"><svg
             viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-fb" />
+            <use href="#i-fb"></use>
           </svg></a>
       </div>
     </div>
@@ -196,13 +196,13 @@
               <a class="btn btn--red magnetic" data-wa href="https://wa.me/972547619626" target="_blank" rel="noopener"
                 data-cursor="וואטסאפ">
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="#i-wa" />
+                  <use href="#i-wa"></use>
                 </svg>
                 <span>לשיחת ייעוץ בוואטסאפ</span>
               </a>
               <a class="btn btn--ghost magnetic" href="tel:+972547619626" data-cursor="התקשרו">
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="#i-phone" />
+                  <use href="#i-phone"></use>
                 </svg>
                 <bdi dir="ltr">054-7619626</bdi>
               </a>
@@ -277,7 +277,7 @@
 
     <!-- ============ ABOUT ============ -->
     <section class="about section" id="about" data-track="01" data-track-name="מי מאחורי העמדה">
-      <p class="label" data-reveal><span class="lat" dir="ltr"></span><span class="label__sep"></span>מי מאחורי העמדה
+      <p class="label" data-reveal><span class="lat" dir="ltr">TRACK 01</span><span class="label__sep"></span>מי מאחורי העמדה
       </p>
       <div class="about__grid">
         <h2 class="about__statement" data-words>
@@ -327,7 +327,7 @@
               <a class="svc__cta"
                 href="https://wa.me/972547619626?text=%D7%94%D7%99%D7%99%20%D7%99%D7%A6%D7%97%D7%A7%2C%20%D7%A0%D7%A9%D7%9E%D7%97%20%D7%9C%D7%91%D7%93%D7%95%D7%A7%20%D7%96%D7%9E%D7%99%D7%A0%D7%95%D7%AA%20%D7%95%D7%9C%D7%AA%D7%9B%D7%A0%D7%9F%20%D7%90%D7%99%D7%AA%D7%9A%20%D7%90%D7%AA%20%D7%94%D7%9E%D7%95%D7%96%D7%99%D7%A7%D7%94%20%D7%9C%D7%97%D7%AA%D7%95%D7%A0%D7%94%20%D7%A9%D7%9C%D7%A0%D7%95."
                 target="_blank" rel="noopener"><svg aria-hidden="true">
-                  <use href="#i-wa" />
+                  <use href="#i-wa"></use>
                 </svg>בואו נתכנן את החתונה שלכם</a>
             </div>
             <div class="svc__media"><img decoding="async" src="assets/img/first-dance.webp"
@@ -352,7 +352,7 @@
               <a class="svc__cta"
                 href="https://wa.me/972547619626?text=%D7%94%D7%99%D7%99%20%D7%99%D7%A6%D7%97%D7%A7%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%93%D7%91%D7%A8%20%D7%A2%D7%9C%20%D7%94%D7%96%D7%9E%D7%A0%D7%AA%20%D7%A1%D7%98%20%D7%9C%D7%9E%D7%A1%D7%99%D7%91%D7%94%20%D7%90%D7%95%20%D7%A2%D7%9C%20%D7%A9%D7%99%D7%AA%D7%95%D7%A3%20%D7%A4%D7%A2%D7%95%D7%9C%D7%94%20%D7%91%D7%9E%D7%95%D7%A2%D7%93%D7%95%D7%9F."
                 target="_blank" rel="noopener"><svg aria-hidden="true">
-                  <use href="#i-wa" />
+                  <use href="#i-wa"></use>
                 </svg>להזמנות ושיתופי פעולה</a>
             </div>
             <div class="svc__media"><img decoding="async" src="assets/img/club-pink.webp"
@@ -377,7 +377,7 @@
               <a class="svc__cta"
                 href="https://wa.me/972547619626?text=%D7%94%D7%99%D7%99%20%D7%99%D7%A6%D7%97%D7%A7%2C%20%D7%A0%D7%A9%D7%9E%D7%97%20%D7%9C%D7%93%D7%91%D7%A8%20%D7%A2%D7%9C%20%D7%94%D7%9E%D7%95%D7%96%D7%99%D7%A7%D7%94%20%D7%9C%D7%90%D7%99%D7%A8%D7%95%D7%A2%20%D7%A9%D7%9C%D7%A0%D7%95%20%D7%95%D7%9C%D7%A7%D7%91%D7%9C%20%D7%A4%D7%A8%D7%98%D7%99%D7%9D%20%D7%A2%D7%9C%20%D7%90%D7%99%D7%A8%D7%95%D7%A2%D7%99%D7%9D%20%D7%91%D7%94%D7%A4%D7%A8%D7%93%D7%94."
                 target="_blank" rel="noopener"><svg aria-hidden="true">
-                  <use href="#i-wa" />
+                  <use href="#i-wa"></use>
                 </svg>בואו נדבר על האירוע שלכם</a>
             </div>
             <div class="svc__media"><img decoding="async" src="assets/img/wedding-lift.webp"
@@ -403,7 +403,7 @@
               <a class="svc__cta"
                 href="https://wa.me/972547619626?text=%D7%94%D7%99%D7%99%20%D7%99%D7%A6%D7%97%D7%A7%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A4%D7%A8%D7%98%D7%99%D7%9D%20%D7%A2%D7%9C%20%D7%A7%D7%95%D7%A8%D7%A1%20DJ%20%D7%91%D7%A0%D7%AA%D7%A0%D7%99%D7%94%2C%20%D7%94%D7%9E%D7%95%D7%A2%D7%93%D7%99%D7%9D%20%D7%95%D7%94%D7%94%D7%A8%D7%A9%D7%9E%D7%94."
                 target="_blank" rel="noopener"><svg aria-hidden="true">
-                  <use href="#i-wa" />
+                  <use href="#i-wa"></use>
                 </svg>לפרטים והרשמה לקורס</a>
             </div>
             <div class="svc__media"><img decoding="async" src="assets/img/logo-stage.webp"
@@ -481,12 +481,12 @@
         <a class="hcard hcard--cta" href="https://www.instagram.com/dj_tamano1/" target="_blank" rel="noopener"
           data-cursor="לאינסטגרם">
           <svg class="hcard__ig" viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-ig" />
+            <use href="#i-ig"></use>
           </svg>
           <span class="hcard__cta-t">יש עוד המון<br>באינסטגרם</span>
           <span class="hcard__cta-h lat" dir="ltr">@dj_tamano1</span>
           <span class="hcard__cta-go"><svg viewBox="0 0 24 24" aria-hidden="true">
-              <use href="#i-arrow" />
+              <use href="#i-arrow"></use>
             </svg></span>
         </a>
       </div>
@@ -497,7 +497,7 @@
         <h2 id="ig-heading" lang="en">FROM MY INSTAGRAM</h2>
         <a class="ig-profile" href="https://www.instagram.com/dj_tamano1/" target="_blank" rel="noopener noreferrer">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-ig" />
+            <use href="#i-ig"></use>
           </svg>
           @dj_tamano1
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
@@ -519,7 +519,7 @@
           <a class="btn btn--dark magnetic" data-wa href="https://wa.me/972547619626" target="_blank" rel="noopener"
             data-cursor="וואטסאפ">
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-              <use href="#i-wa" />
+              <use href="#i-wa"></use>
             </svg><span>מתחילים בשיחה</span>
           </a>
         </div>
@@ -600,7 +600,7 @@
         <a class="btn btn--ghost testimonials__cta" href="https://www.instagram.com/dj_tamano1/" target="_blank"
           rel="noopener noreferrer" data-cursor="אינסטגרם">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-ig" />
+            <use href="#i-ig"></use>
           </svg>
           <span>לעוד המלצות באינסטגרם</span>
         </a>
@@ -666,27 +666,27 @@
         <a class="btn btn--red btn--lg magnetic" data-wa href="https://wa.me/972547619626" target="_blank"
           rel="noopener" data-cursor="וואטסאפ">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-wa" />
+            <use href="#i-wa"></use>
           </svg><span>שלחו הודעה בוואטסאפ</span>
         </a>
         <a class="btn btn--ghost btn--lg magnetic" href="tel:+972547619626" data-cursor="התקשרו">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-phone" />
+            <use href="#i-phone"></use>
           </svg><bdi dir="ltr">054-7619626</bdi>
         </a>
       </div>
       <div class="socials socials--big" data-reveal>
         <a href="https://www.instagram.com/dj_tamano1/" target="_blank" rel="noopener" aria-label="אינסטגרם"
           data-cursor="אינסטגרם"><svg viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-ig" />
+            <use href="#i-ig"></use>
           </svg></a>
         <a href="https://www.tiktok.com/@dj_tamano" target="_blank" rel="noopener" aria-label="טיקטוק"
           data-cursor="טיקטוק"><svg viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-tt" />
+            <use href="#i-tt"></use>
           </svg></a>
         <a href="https://www.facebook.com/DJTAMANO" target="_blank" rel="noopener" aria-label="פייסבוק"
           data-cursor="פייסבוק"><svg viewBox="0 0 24 24" aria-hidden="true">
-            <use href="#i-fb" />
+            <use href="#i-fb"></use>
           </svg></a>
       </div>
     </section>
@@ -735,7 +735,7 @@
   <a class="wa-float" data-wa href="https://wa.me/972547619626" target="_blank" rel="noopener"
     aria-label="שליחת הודעה בוואטסאפ" data-cursor="וואטסאפ">
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <use href="#i-wa" />
+      <use href="#i-wa"></use>
     </svg>
   </a>
 
