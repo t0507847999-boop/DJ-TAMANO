@@ -50,55 +50,132 @@
   const heroVideo = $('#hero-video');
   const heroSound = $('#hero-sound');
   if (heroVideo && heroSound) {
-    heroVideo.muted = true;
     const soundLabel = $('.hero__sound-label', heroSound);
-    const syncSoundUi = () => {
-      const on = !heroVideo.muted;
-      heroSound.classList.toggle('is-unmuted', on);
-      heroSound.setAttribute('aria-pressed', String(on));
-      heroSound.setAttribute('aria-label', on ? 'השתקת סאונד מהרחבה' : 'הפעלת סאונד מהרחבה');
-      if (soundLabel) soundLabel.textContent = on ? 'השתק' : 'סאונד';
-    };
-    let visible = false;
-    let optedIn = false;
+    let visible = true;
+    let userMuted = false;
+    let awaitingUnlock = false;
+    let unlockBound = false;
+
     const loadVideo = () => {
       if (!heroVideo.hasAttribute('src')) {
         heroVideo.src = matchMedia('(max-width: 768px)').matches
           ? heroVideo.dataset.mobile : heroVideo.dataset.src;
       }
     };
+
+    const syncSoundUi = () => {
+      const on = !userMuted && visible && !document.hidden && (!heroVideo.muted || awaitingUnlock);
+      heroSound.classList.toggle('is-unmuted', on);
+      heroSound.setAttribute('aria-pressed', String(on));
+      heroSound.setAttribute('aria-label', on ? 'השתקת סאונד מהרחבה' : 'הפעלת סאונד מהרחבה');
+      if (soundLabel) soundLabel.textContent = on ? 'השתק' : 'סאונד';
+    };
+
+    const removeUnlockListeners = () => {
+      if (!unlockBound) return;
+      unlockBound = false;
+      document.removeEventListener('click', unlockOnInteraction);
+      document.removeEventListener('touchstart', unlockOnInteraction);
+    };
+
+    function unlockOnInteraction(e) {
+      if (e?.target?.closest?.('#hero-sound')) return;
+      removeUnlockListeners();
+      awaitingUnlock = false;
+      if (userMuted || !visible || document.hidden) {
+        syncSoundUi();
+        return;
+      }
+      loadVideo();
+      heroVideo.muted = false;
+      heroVideo.volume = 1;
+      heroVideo.play().catch(() => {});
+      syncSoundUi();
+    }
+
+    const bindUnlockListeners = () => {
+      if (unlockBound || userMuted) return;
+      unlockBound = true;
+      document.addEventListener('click', unlockOnInteraction, { once: true });
+      document.addEventListener('touchstart', unlockOnInteraction, { once: true, passive: true });
+    };
+
+    const attemptUnmutedPlay = () => {
+      if (userMuted || !visible || document.hidden) return;
+      loadVideo();
+      heroVideo.muted = false;
+      heroVideo.volume = 1;
+      const playPromise = heroVideo.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise.then(() => {
+          awaitingUnlock = false;
+          removeUnlockListeners();
+          syncSoundUi();
+        }).catch(() => {
+          if (userMuted) return;
+          awaitingUnlock = true;
+          bindUnlockListeners();
+          // Keep background dance-floor video moving silently until the first user gesture unlocks audio.
+          heroVideo.muted = true;
+          heroVideo.play().catch(() => {});
+          syncSoundUi();
+        });
+      }
+      syncSoundUi();
+    };
+
     const syncPlayback = () => {
       if (!visible || document.hidden) {
         heroVideo.muted = true;
-        heroVideo.pause();
-      } else if (optedIn || (!reduce && !navigator.connection?.saveData)) {
+        if (document.hidden) heroVideo.pause();
+        else if (heroVideo.paused && heroVideo.hasAttribute('src')) heroVideo.play().catch(() => {});
+      } else if (!userMuted && (!reduce || heroVideo.hasAttribute('src'))) {
+        attemptUnmutedPlay();
+      } else if (!reduce && !navigator.connection?.saveData) {
         loadVideo();
+        heroVideo.muted = true;
         heroVideo.play().catch(() => {});
       }
       syncSoundUi();
     };
-    heroSound.addEventListener('click', () => {
-      optedIn = true;
+
+    heroSound.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    heroSound.addEventListener('click', (e) => {
+      e.stopPropagation();
       loadVideo();
-      heroVideo.muted = !heroVideo.muted;
-      if (!heroVideo.muted) {
+      const currentlyOn = !userMuted && (!heroVideo.muted || awaitingUnlock);
+      removeUnlockListeners();
+      awaitingUnlock = false;
+      if (currentlyOn) {
+        userMuted = true;
+        heroVideo.muted = true;
+      } else {
+        userMuted = false;
+        heroVideo.muted = false;
         heroVideo.volume = 1;
-        heroVideo.play().catch(() => { heroVideo.muted = true; syncSoundUi(); });
+        heroVideo.play().catch(() => {
+          heroVideo.muted = true;
+          userMuted = true;
+          syncSoundUi();
+        });
       }
       syncSoundUi();
     });
+
     heroVideo.addEventListener('volumechange', syncSoundUi);
     document.addEventListener('visibilitychange', syncPlayback);
     if ('IntersectionObserver' in window) {
       new IntersectionObserver(([entry]) => {
-        visible = entry.isIntersecting && entry.intersectionRatio >= 0.15;
+        visible = entry.isIntersecting && entry.intersectionRatio >= 0.3;
         syncPlayback();
-      }, {threshold: 0.15}).observe(heroVideo);
-    } else {
-      visible = true;
-      syncPlayback();
+      }, { threshold: 0.3 }).observe(heroVideo);
     }
-    syncSoundUi();
+
+    if (!navigator.connection?.saveData && !reduce) {
+      attemptUnmutedPlay();
+    } else {
+      syncSoundUi();
+    }
   }
 
   const compact = window.matchMedia('(max-width: 768px)');
