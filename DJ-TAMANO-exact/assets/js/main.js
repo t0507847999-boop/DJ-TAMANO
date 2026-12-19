@@ -19,6 +19,35 @@
   const WA_TEXT = 'היי תמנו, הגעתי מהאתר ואשמח לבדוק תאריך לאירוע 🎶';
   $$('[data-wa]').forEach((a) => { a.href = 'https://wa.me/972547619626?text=' + encodeURIComponent(WA_TEXT); });
 
+  /* ---------- hero video sound toggle ---------- */
+  const heroVideo = $('#hero-video');
+  const heroSound = $('#hero-sound');
+  if (heroVideo && heroSound) {
+    heroVideo.muted = true;
+    const soundLabel = $('.hero__sound-label', heroSound);
+    const syncSoundUi = () => {
+      const on = !heroVideo.muted;
+      heroSound.classList.toggle('is-unmuted', on);
+      heroSound.setAttribute('aria-pressed', String(on));
+      heroSound.setAttribute('aria-label', on ? 'השתקת סאונד מהרחבה' : 'הפעלת סאונד מהרחבה');
+      if (soundLabel) soundLabel.textContent = on ? 'השתק' : 'סאונד';
+    };
+    heroSound.addEventListener('click', () => {
+      heroVideo.muted = !heroVideo.muted;
+      if (!heroVideo.muted) {
+        heroVideo.volume = 1;
+        heroVideo.play().catch(() => {});
+      }
+      syncSoundUi();
+    });
+    const tryAutoplay = () => {
+      if (heroVideo.paused && heroVideo.muted) heroVideo.play().catch(() => {});
+    };
+    heroVideo.addEventListener('loadedmetadata', tryAutoplay, { once: true });
+    tryAutoplay();
+    syncSoundUi();
+  }
+
   const compact = window.matchMedia('(max-width: 768px)');
   const motion = !!(window.gsap && window.ScrollTrigger) && !reduce;
   let lenis = null;

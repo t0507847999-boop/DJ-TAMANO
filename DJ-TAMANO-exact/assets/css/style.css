@@ -304,6 +304,65 @@ em { font-style: normal; color: var(--red); }
   box-shadow: 0 0 24px 2px rgba(255, 34, 51, .35);
 }
 
+.hero__video {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+}
+
+.hero__scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(7, 7, 7, .24) 0%, rgba(7, 7, 7, .66) 100%),
+    linear-gradient(180deg, rgba(7, 7, 7, .62) 0%, rgba(7, 7, 7, .38) 38%, rgba(7, 7, 7, .68) 76%, rgba(7, 7, 7, .96) 100%);
+}
+
+.hero__sound {
+  position: absolute;
+  z-index: 6;
+  inset-block-end: clamp(24px, 5vh, 56px);
+  inset-inline-start: var(--pad);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  block-size: 44px;
+  padding-inline: 14px 16px;
+  border-radius: 999px;
+  background: rgba(7, 7, 7, .58);
+  border: 1px solid rgba(243, 239, 232, .26);
+  color: var(--ink);
+  font-size: .88rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .8);
+  transition: background-color .3s var(--ease), border-color .3s var(--ease), color .3s var(--ease), box-shadow .3s var(--ease), transform .3s var(--ease);
+}
+.hero__sound:hover {
+  border-color: rgba(255, 34, 51, .75);
+  background: rgba(16, 16, 16, .82);
+}
+.hero__sound.is-unmuted {
+  border-color: var(--red);
+  background: rgba(255, 34, 51, .2);
+  box-shadow: 0 10px 34px -10px var(--red-glow);
+}
+.hero__sound-ico {
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+}
+.hero__sound-ico--on { display: none; color: var(--red); }
+.hero__sound.is-unmuted .hero__sound-ico--off { display: none; }
+.hero__sound.is-unmuted .hero__sound-ico--on { display: block; }
+
 /* glossy red metal — only seen through the TAMANO letters, fades out during the zoom */
 .hero__fill {
   position: absolute; inset: 0;
@@ -1019,6 +1078,25 @@ body {
     background-image: linear-gradient(to bottom, #0009, transparent 42%, #0707071a 52%, #070707c9 66%, #070707 88%), url("../img/hero-background.webp");
   }
   .hero__stagebg::after, .hero__mask, .hero__intro, .badge { display: none; }
+  .hero__scrim {
+    background: linear-gradient(
+      to bottom,
+      rgba(7, 7, 7, .58) 0%,
+      rgba(7, 7, 7, .24) 34%,
+      rgba(7, 7, 7, .54) 62%,
+      rgba(7, 7, 7, .92) 84%,
+      var(--bg) 100%
+    );
+  }
+  .hero__sound {
+    inset-block-end: auto;
+    inset-block-start: calc(var(--portrait) - 54px);
+    inset-inline-start: auto;
+    inset-inline-end: var(--pad);
+    block-size: 40px;
+    padding-inline: 12px 14px;
+    font-size: .84rem;
+  }
   .hero__content {
     position: relative; min-block-size: 100vh; min-block-size: 100svh;
     justify-content: flex-start; gap: clamp(10px, 1.7svh, 18px);

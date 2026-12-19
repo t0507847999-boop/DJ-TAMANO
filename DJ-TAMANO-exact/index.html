@@ -128,6 +128,8 @@
       <div class="hero__stage">
         <div class="hero__media">
           <div class="hero__stagebg"></div>
+          <video class="hero__video" id="hero-video" src="/hero-video.mp4" poster="assets/img/hero-video-poster.jpg" autoplay loop muted playsinline webkit-playsinline preload="metadata" aria-hidden="true"></video>
+          <div class="hero__scrim" aria-hidden="true"></div>
           <div class="hero__fill"></div>
           <div class="hero__beams"><i></i><i></i><i></i></div>
         </div>
@@ -188,6 +190,16 @@
               </svg></span>
           </a>
         </div>
+
+        <button class="hero__sound" type="button" id="hero-sound" aria-pressed="false" aria-label="הפעלת סאונד מהרחבה" data-cursor="סאונד">
+          <svg class="hero__sound-ico hero__sound-ico--off" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H2v6h4l5 4V5Zm11 4-6 6m0-6 6 6" />
+          </svg>
+          <svg class="hero__sound-ico hero__sound-ico--on" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H2v6h4l5 4V5Zm4.54 3.46a5 5 0 0 1 0 7.08m2.83-9.9a9 9 0 0 1 0 12.72" />
+          </svg>
+          <span class="hero__sound-label">סאונד</span>
+        </button>
       </div>
     </section>
 
