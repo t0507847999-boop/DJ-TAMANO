@@ -1,3 +1,4 @@
+import {mountMusic, musicCard, leaveMusic} from './music.mjs';
 import { auth, repository, dateKey, kinds, statuses } from './runtime.mjs';
 import { app, brand, escape, money, displayDate, contractDetails, table } from './ui.mjs';
 import { signingStatus, signingLabel } from './sign/status.mjs';
@@ -13,6 +14,7 @@ import { managerContractPath } from './contract-route.mjs';
 
 const pages = {
   dashboard: ['סקירה כללית', '⌂'], customers: ['לקוחות', '♙'], events: ['אירועים', '◇'],
+  music: ['לו״ז מוזיקלי','♫'],
   calendar: ['יומן אירועים', '▦'], reviews: ['המלצות','♡'], quotes: ['הצעות מחיר', '▧'], contracts: ['חוזים', '▤'],
   receipts: ['קבלות', '▤'],
   archive: ['ארכיון חתומים', '✓'], payments: ['תשלומים', '₪'], recycle: ['סל המיחזור', '⌫'], settings: ['הגדרות', '⚙'],
@@ -72,7 +74,7 @@ function eventTable(events, editable = false) {
   return table(['לקוחות', 'תאריך', 'סוג אירוע', 'מקום', 'שעות', 'סטטוס', ...(editable ? ['פעולות'] : [])],
     events.map(event => [escape(nameOf(event.customerId)), displayDate(event.date), escape(event.kind),
       escape(event.venue), `<bdi>${escape(event.start)}</bdi>${event.end ? `–<bdi>${escape(event.end)}</bdi>` : ' · ללא הגבלת שעת סיום'}`, status(event.status) + syncBadge(event),
-      ...(editable ? [editButton(event.id) + ' ' + trashAction('events', event.id) + googleSyncButton(event) + receiptEntry('event', event.id) + '<div data-invite="'+escape(event.id)+'"></div>'] : [])]));
+      ...(editable ? [musicCard(event.id) + editButton(event.id) + ' ' + trashAction('events', event.id) + googleSyncButton(event) + receiptEntry('event', event.id) + '<div data-invite="'+escape(event.id)+'"></div>'] : [])]));
 }
 
 function receiptEntry(source, id) {
@@ -221,6 +223,7 @@ function editor(page) {
   }
   return `<section class="panel section editor"><h2>${item.id ? 'עריכת רשומה' : 'רשומה חדשה'}</h2>
     ${page==='events'&&item.id?'<div data-invite="'+escape(item.id)+'"></div>':''}
+    ${page==='events'&&item.id?musicCard(item.id):''}
     <form id="editor" class="form-grid">${fields}
     <div class="wide actions"><button class="primary" type="submit">${page === 'contracts' ? 'שמירת חוזה' : 'שמירה'}</button>
     ${page === 'contracts' ? '<button type="button" class="quiet" data-preview>תצוגה מקדימה של החוזה</button>' : ''}
@@ -572,6 +575,7 @@ function formRecord(form) {
 }
 
 async function render(message = '') {
+  if(await leaveMusic()===false)return;
   const version = ++renderVersion;
   const [route, id] = location.hash.slice(1).split('/');
   const page = Object.hasOwn(pages, route) ? route : 'dashboard';
@@ -611,12 +615,12 @@ async function render(message = '') {
       await receiptsPage(id === 'examples' ? null : exampleRoute ? id.slice(8) : id, data.receiptWorkspaceAvailable)
     : null;
   if (version !== renderVersion) return;
-  const content = page==="reviews" ? '<div id="reviews"></div>' : receiptPage ? receiptPage.html : quotePage ? quotePage.html : page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
+  const content = page==='music' ? '<section class="music" id="music">טוען…</section>' : page==="reviews" ? '<div id="reviews"></div>' : receiptPage ? receiptPage.html : quotePage ? quotePage.html : page === 'dashboard' ? dashboard() : page === 'calendar' ? calendar() :
     page === 'archive' ? archivePanel() : page === 'recycle' ? recyclePanel() : page === 'settings' ? pushSettingsPanel : editor(page) + `<section class="panel section">${records(page)}</section>`;
   const navLink = (key, label, icon) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i><span>${label}</span></a>`;
   const mobile = [['dashboard', 'בית'], ['calendar', 'יומן'], ['customers', 'לקוחות'], ['contracts', 'חוזים']];
   const receiptsAvailable = data.receiptExamplesAvailable || data.receiptWorkspaceAvailable;
-  const more = ['events', 'quotes','reviews', ...(receiptsAvailable ? ['receipts'] : []),
+  const more = ['events','music', 'quotes','reviews', ...(receiptsAvailable ? ['receipts'] : []),
     'archive', 'payments', ...(data.recycleAvailable ? ['recycle'] : []), 'settings'];
   app.innerHTML = `<div class="shell"><aside class="sidebar">${brand}<nav aria-label="ניווט ניהול">
     ${Object.entries(pages).filter(([key]) => (key !== 'recycle' || data.recycleAvailable) &&
@@ -632,6 +636,9 @@ async function render(message = '') {
     <header class="page-head"><div><h1>${pages[page][0]}</h1>${page === 'dashboard' ? '<p>תמונת מצב של האירועים, החוזים והתשלומים.</p>' : ''}</div>${action}</header>
     <p class="error" id="mutation-error" role="alert"></p>
     ${message ? `<p class="notice" role="status">${escape(message)}</p>` : ''}${content}</div></div>`;
+  if (['events','dashboard','music','recycle'].includes(page)) {
+    void mountMusic(app,page,id,snapshot);
+  }
   app.onclick = event => {
     const syncBtn = event.target.closest('[data-google-sync]');
     if (syncBtn && !syncBtn.disabled) {
@@ -682,6 +689,7 @@ async function render(message = '') {
     link.addEventListener('click', () => { link.closest('details').open = false; });
   });
   app.querySelector('#logout').onclick = async () => {
+    if(await leaveMusic()===false)return;
     ++renderVersion;
     data = null;
     app.innerHTML = '<p class="boot" role="status">מתנתק…</p>';

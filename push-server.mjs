@@ -130,5 +130,12 @@ export function createSignaturePush({ origin, redis, service, seed = process.env
       return !error && data===true ? {key:'review:'+kind+':'+id,payload:{review:id,kind}} : null;
     });
   }
-  return { settings, enable, disable, signed, quoteAccepted, review };
+  async function music(eventId, key, due) {
+    if (!uuid.test(eventId)) return;
+    return notify(async actor => {
+      const {data,error}=await service.rpc('music_push_allowed',{p_actor:actor});
+      return !error && data === true ? {key:'music:'+eventId+':'+key,payload:{music:eventId,due}} : null;
+    });
+  }
+  return { settings, enable, disable, signed, quoteAccepted, review, music };
 }

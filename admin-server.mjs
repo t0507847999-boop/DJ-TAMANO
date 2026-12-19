@@ -1,3 +1,4 @@
+import {createMusic} from './music-server.mjs';
 import {reviews} from './reviews.mjs';
 import { sessionStore } from './sessions.mjs';
 import { randomBytes } from 'node:crypto';
@@ -55,16 +56,16 @@ function validRecord(collection, item) {
     (item.notes === undefined || (typeof item.notes === 'string' && item.notes.length <= 12000));
 }
 
-async function readJson(req, { allowTextPlain = false } = {}) {
+async function readJson(req, { allowTextPlain = false, limit = 65536 } = {}) {
   const contentType = req.headers['content-type']?.split(';')[0].trim();
   if (contentType !== 'application/json' && !(allowTextPlain && contentType === 'text/plain')) throw invalid();
-  if (Number(req.headers['content-length']) > 65536) throw new HttpError(413, 'הבקשה גדולה מדי.');
+  if (Number(req.headers['content-length']) > limit) throw new HttpError(413, 'הבקשה גדולה מדי.');
   const chunks = [];
   let size = 0;
   // Keep the response writable if the client sends an oversized chunked request.
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 65536) {
+    if (size > limit) {
       req.resume();
       throw new HttpError(413, 'הבקשה גדולה מדי.');
     }
@@ -92,6 +93,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
   const service = pdfStorageKey ? createClient(url, pdfStorageKey, options) : null;
   const draftWriter = service?.storage.from('tamano-contract-drafts') || null;
   const signaturePush = createSignaturePush({ redis, service, origin });
+  const music=createMusic({service,redis,origin,signaturePush,HttpError,readJson});
   const reviewRoute=reviews({service,origin,signaturePush,readJson,secret:pdfStorageKey});
   const quotes = createQuotes({ service, origin, signaturePush, redis, HttpError, readJson });
   const receipts = createReceipts({ HttpError, readJson });
@@ -177,6 +179,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     if (req.method === 'POST' && req.headers.origin !== origin) {
       throw new HttpError(403, 'מקור הבקשה אינו מורשה.');
     }
+    if(path==='/admin/api/music-public') return music.publicApi(req,res,json);
     if (path === '/admin/api/login' && req.method === 'POST') return login(req, res, json);
     if (path === '/admin/api/logout' && req.method === 'POST') {
       const id = sessionId(req);
@@ -193,6 +196,7 @@ export function createAdmin(url, key, origin, pdfStorageKey = '', { redis, signi
     const identity = await authorized(req);
     if (!identity) throw unauthorized();
     const { client, actor } = identity;
+    if(path==='/admin/api/music') return music.admin(req,res,json,actor);
     if(path==='/admin/api/reviews') return reviewRoute(req,res,path,json);
     if (/^\/admin\/api\/receipt-examples(?:\/|$)/.test(path)) return receipts(req, res, path, client, json);
     if (path === '/admin/api/quotes' || path.startsWith('/admin/api/quotes/')) return quotes.admin(req, res, path, client, json);
