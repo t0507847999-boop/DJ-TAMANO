@@ -19,6 +19,7 @@
   const WA_TEXT = 'היי תמנו, הגעתי מהאתר ואשמח לבדוק תאריך לאירוע 🎶';
   $$('[data-wa]').forEach((a) => { a.href = 'https://wa.me/972547619626?text=' + encodeURIComponent(WA_TEXT); });
 
+  const compact = window.matchMedia('(max-width: 768px)');
   const motion = !!(window.gsap && window.ScrollTrigger) && !reduce;
   let lenis = null;
 
@@ -44,11 +45,12 @@
   const scrollToTarget = (target) => {
     const el = typeof target === 'string' ? (target === '#top' ? 0 : $(target)) : target;
     if (el === null || el === undefined) return;
+    const offset = compact.matches && el ? -nav.offsetHeight : 0;
     if (lenis) {
-      lenis.scrollTo(el, { duration: 1.6, easing: (t) => 1 - Math.pow(1 - t, 4) });
+      lenis.scrollTo(el, { offset, duration: 1.6, easing: (t) => 1 - Math.pow(1 - t, 4) });
     } else {
       const top = el === 0 ? 0 : el.getBoundingClientRect().top + window.scrollY;
-      window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
+      window.scrollTo({ top: top + offset, behavior: reduce ? 'auto' : 'smooth' });
     }
   };
 
@@ -66,7 +68,7 @@
     burger.setAttribute('aria-expanded', 'true');
     burger.setAttribute('aria-label', 'סגירת תפריט');
     if (lenis) lenis.stop(); else document.body.style.overflow = 'hidden';
-    setTimeout(() => $('a', menu)?.focus({ preventScroll: true }), 350);
+    setTimeout(() => { if (menuOpen) $('a', menu)?.focus({ preventScroll: true }); }, 350);
   };
   const closeMenu = (returnFocus = false) => {
     if (!menuOpen) return;
@@ -81,6 +83,18 @@
   burger.addEventListener('click', () => (menuOpen ? closeMenu(true) : openMenu()));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(true); });
 
+  document.addEventListener('keydown', (event) => {
+    if (!compact.matches || !menuOpen || event.key !== 'Tab') return;
+    const last = $$('a', menu).at(-1);
+    if (event.shiftKey && document.activeElement === burger) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      burger.focus();
+    }
+  });
+
   /* ---------- in-page links ---------- */
   $$('a[href^="#"]').forEach((a) => {
     a.addEventListener('click', (e) => {
@@ -93,7 +107,34 @@
     });
   });
 
-  if (!motion) return;
+  // Keep the native horizontal gallery reachable by keyboard on compact screens.
+  const galleryTrack = $('.hgallery__track');
+  const syncGalleryAccess = () => {
+    if (compact.matches) {
+      galleryTrack.tabIndex = 0;
+      galleryTrack.setAttribute('role', 'group');
+      galleryTrack.setAttribute('aria-label', $('.hgallery__head h2').textContent.trim());
+    } else if (galleryTrack.hasAttribute('tabindex')) {
+      galleryTrack.removeAttribute('tabindex');
+      galleryTrack.removeAttribute('role');
+      galleryTrack.removeAttribute('aria-label');
+      galleryTrack.scrollLeft = 0;
+    }
+  };
+  syncGalleryAccess();
+  compact.addEventListener('change', syncGalleryAccess);
+  if (!motion) {
+    const syncCompactControls = () => {
+      const y = window.scrollY;
+      nav.classList.toggle('is-solid', compact.matches && y > 40);
+      $('.wa-float').classList.toggle('is-visible', compact.matches &&
+        y > $('.hero').offsetHeight && y + innerHeight < document.body.scrollHeight - 140);
+    };
+    syncCompactControls();
+    compact.addEventListener('change', syncCompactControls);
+    window.addEventListener('scroll', syncCompactControls, { passive: true });
+    return;
+  }
 
   /* =========================================================
      MOTION
@@ -155,28 +196,35 @@
   setMaskOrigin();
   ScrollTrigger.addEventListener('refreshInit', setMaskOrigin);
 
-  const heroTl = gsap.timeline({
-    defaults: { ease: 'none' },
-    scrollTrigger: {
-      trigger: hero,
-      start: 'top top',
-      end: () => '+=' + Math.round(window.innerHeight * 1.7),
-      pin: true,
-      scrub: 0.9,
-    },
+  const desktop = gsap.matchMedia();
+  const desktopQuery = '(min-width: 769px)';
+  let heroTl;
+  desktop.add(desktopQuery, () => {
+    heroTl = gsap.timeline({
+      defaults: { ease: 'none' },
+      scrollTrigger: {
+        trigger: hero,
+        start: 'top top',
+        end: () => '+=' + Math.round(window.innerHeight * 1.7),
+        pin: true,
+        scrub: 0.9,
+      },
+    });
+    // fromTo everywhere: explicit end states survive ScrollTrigger refreshes
+    heroTl
+      .fromTo('.hero__intro', { opacity: 1, y: 0 }, { opacity: 0, y: -24, duration: 0.22 }, 0)
+      .fromTo(mask, { scale: 1 }, { scale: 26, duration: 1, ease: 'power3.in' }, 0)
+      .fromTo(mask, { opacity: 1 }, { opacity: 0, duration: 0.2 }, 0.66)
+      .fromTo('.hero__fill', { opacity: 1 }, { opacity: 0, duration: 0.3 }, 0.42)
+      .fromTo('.hero__logo', { opacity: 0, scale: 0.82, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.3, ease: 'power2.out' }, 0.68)
+      .fromTo('.hero__eyebrow', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.2 }, 0.76)
+      .fromTo('.hero__title .line > span', { yPercent: 112 }, { yPercent: 0, duration: 0.3, stagger: 0.06, ease: 'power2.out' }, 0.78)
+      .fromTo('.hero__copy > *', { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.25, stagger: 0.05 }, 0.88)
+      .fromTo('.badge', { opacity: 0, scale: 0.6, rotate: -90 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.3 }, 0.88)
+      .to({}, { duration: 0.35 });
+
+    return () => { heroTl = null; };
   });
-  // fromTo everywhere: explicit end states survive ScrollTrigger refreshes
-  heroTl
-    .fromTo('.hero__intro', { opacity: 1, y: 0 }, { opacity: 0, y: -24, duration: 0.22 }, 0)
-    .fromTo(mask, { scale: 1 }, { scale: 26, duration: 1, ease: 'power3.in' }, 0)
-    .fromTo(mask, { opacity: 1 }, { opacity: 0, duration: 0.2 }, 0.66)
-    .fromTo('.hero__fill', { opacity: 1 }, { opacity: 0, duration: 0.3 }, 0.42)
-    .fromTo('.hero__logo', { opacity: 0, scale: 0.82, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.3, ease: 'power2.out' }, 0.68)
-    .fromTo('.hero__eyebrow', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.2 }, 0.76)
-    .fromTo('.hero__title .line > span', { yPercent: 112 }, { yPercent: 0, duration: 0.3, stagger: 0.06, ease: 'power2.out' }, 0.78)
-    .fromTo('.hero__copy > *', { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.25, stagger: 0.05 }, 0.88)
-    .fromTo('.badge', { opacity: 0, scale: 0.6, rotate: -90 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.3 }, 0.88)
-    .to({}, { duration: 0.35 });
 
   /* rotating badge — speeds up with scroll velocity */
   const badgeRing = $('.badge__ring');
@@ -256,32 +304,35 @@
     return Math.round(navH + window.innerHeight * 0.02 + i * 18);
   };
   const lastCard = cards[cards.length - 1];
-  cards.forEach((card, i) => {
-    const inner = $('.svc__inner', card);
-    const img = $('.svc__media img', card);
-    if (img) {
-      gsap.fromTo(img, { yPercent: -5 }, {
-        yPercent: 5, ease: 'none',
-        scrollTrigger: { trigger: card, start: 'top bottom', end: () => 'top top+=' + cardTop(i), scrub: true, invalidateOnRefresh: true },
+  desktop.add(desktopQuery, () => {
+    cards.forEach((card, i) => {
+      const inner = $('.svc__inner', card);
+      const img = $('.svc__media img', card);
+      if (img) {
+        gsap.fromTo(img, { yPercent: -5 }, {
+          yPercent: 5, ease: 'none',
+          scrollTrigger: { trigger: card, start: 'top bottom', end: () => 'top top+=' + cardTop(i), scrub: true, invalidateOnRefresh: true },
+        });
+      }
+      if (i === cards.length - 1) return;
+      ScrollTrigger.create({
+        trigger: card,
+        start: () => 'top top+=' + cardTop(i),
+        endTrigger: lastCard,
+        end: () => 'top top+=' + cardTop(cards.length - 1),
+        pin: true,
+        pinSpacing: false,
+        invalidateOnRefresh: true,
       });
-    }
-    if (i === cards.length - 1) return;
-    ScrollTrigger.create({
-      trigger: card,
-      start: () => 'top top+=' + cardTop(i),
-      endTrigger: lastCard,
-      end: () => 'top top+=' + cardTop(cards.length - 1),
-      pin: true,
-      pinSpacing: false,
-      invalidateOnRefresh: true,
+      const next = cards[i + 1];
+      const tl = gsap.timeline({
+        defaults: { ease: 'none' },
+        scrollTrigger: { trigger: next, start: 'top bottom', end: () => 'top top+=' + cardTop(i + 1), scrub: true, invalidateOnRefresh: true },
+      });
+      tl.to(inner, { scale: 0.92 }, 0)
+        .to($('.svc__dim', card), { opacity: 0.55 }, 0);
     });
-    const next = cards[i + 1];
-    const tl = gsap.timeline({
-      defaults: { ease: 'none' },
-      scrollTrigger: { trigger: next, start: 'top bottom', end: () => 'top top+=' + cardTop(i + 1), scrub: true, invalidateOnRefresh: true },
-    });
-    tl.to(inner, { scale: 0.92 }, 0)
-      .to($('.svc__dim', card), { opacity: 0.55 }, 0);
+
   });
 
   /* ---------- GALLERY: horizontal scroll in reading direction ---------- */
@@ -310,35 +361,49 @@
       }
     });
   };
-  const galTl = gsap.timeline({
-    defaults: { ease: 'none' },
-    scrollTrigger: {
-      trigger: gal,
-      start: 'top top',
-      end: () => '+=' + gDist(),
-      pin: true,
-      scrub: 0.7,
-      invalidateOnRefresh: true,
-      anticipatePin: 1,
-      onUpdate: (self) => {
-        const idx = Math.min(photoCount, Math.floor(self.progress * photoCount) + 1);
-        if (gCount) gCount.textContent = String(idx).padStart(2, '0');
-        if (gBar) gBar.style.transform = `scaleX(${self.progress})`;
+  let skewTrack;
+  desktop.add(desktopQuery, () => {
+    const galTl = gsap.timeline({
+      defaults: { ease: 'none' },
+      scrollTrigger: {
+        trigger: gal,
+        start: 'top top',
+        end: () => '+=' + gDist(),
+        pin: true,
+        scrub: 0.7,
+        invalidateOnRefresh: true,
+        anticipatePin: 1,
+        onUpdate: (self) => {
+          const idx = Math.min(photoCount, Math.floor(self.progress * photoCount) + 1);
+          if (gCount) gCount.textContent = String(idx).padStart(2, '0');
+          if (gBar) gBar.style.transform = `scaleX(${self.progress})`;
+        },
       },
-    },
+    });
+    // RTL: the track starts flush right and travels right (+x), revealing what sits to its left.
+    galTl.to(gTrack, { x: () => gDist() }, 0)
+         .to('.hgallery__bgword', { x: () => -gDist() * 0.35 }, 0);
+    const updateCards = () => {
+      const st = galTl.scrollTrigger;
+      if (st && (st.isActive || Math.abs(st.progress - 0.5) < 0.6)) parallaxCards();
+    };
+    gsap.ticker.add(updateCards);
+    gsap.from($$('.hcard', gTrack).slice(0, 4), {
+      y: 80, opacity: 0, duration: 1.2, ease: 'expo.out', stagger: 0.08,
+      scrollTrigger: { trigger: gal, start: 'top 70%' },
+    });
+    skewTrack = gsap.quickTo(gTrack, 'skewX', { duration: 0.5, ease: 'power3' });
+
+    return () => {
+      gsap.ticker.remove(updateCards);
+      skewTrack = null;
+      gTrack.style.removeProperty('transform');
+      for (const {img} of gCards) {
+        img?.style.removeProperty('transform');
+        img?.parentElement.style.removeProperty('transform');
+      }
+    };
   });
-  // RTL: the track starts flush right and travels right (+x), revealing what sits to its left.
-  galTl.to(gTrack, { x: () => gDist() }, 0)
-       .to('.hgallery__bgword', { x: () => -gDist() * 0.35 }, 0);
-  gsap.ticker.add(() => {
-    const st = galTl.scrollTrigger;
-    if (st && (st.isActive || Math.abs(st.progress - 0.5) < 0.6)) parallaxCards();
-  });
-  gsap.from($$('.hcard', gTrack).slice(0, 4), {
-    y: 80, opacity: 0, duration: 1.2, ease: 'expo.out', stagger: 0.08,
-    scrollTrigger: { trigger: gal, start: 'top 70%' },
-  });
-  const skewTrack = gsap.quickTo(gTrack, 'skewX', { duration: 0.5, ease: 'power3' });
 
   /* ---------- PROCESS ---------- */
   gsap.fromTo('.process__line i', { scaleY: 0 }, {
@@ -417,7 +482,7 @@
       nav.classList.toggle('on-light', pr.top <= navMid && pr.bottom >= navMid);
 
       // floating widgets: only between the end of the hero and the footer
-      const heroEnd = heroTl.scrollTrigger ? heroTl.scrollTrigger.end : vh * 1.7;
+      const heroEnd = heroTl?.scrollTrigger?.end ?? hero.offsetHeight * 0.55;
       const nearEnd = ScrollTrigger.maxScroll(window) - y < 140;
       const showFloat = y > heroEnd + vh * 0.45 && !nearEnd;
       np.classList.toggle('is-visible', showFloat);
@@ -429,12 +494,12 @@
         gsap.to(t, { timeScale: 1 + speed, duration: 0.25, overwrite: true, onComplete: () => gsap.to(t, { timeScale: 1, duration: 1.1, ease: 'power2.out' }) });
       });
       gsap.to(badgeSpin, { timeScale: 1 + speed * 1.5, duration: 0.25, overwrite: true, onComplete: () => gsap.to(badgeSpin, { timeScale: 1, duration: 1.2 }) });
-      skewTrack(gsap.utils.clamp(-7, 7, v / -320));
+      skewTrack?.(gsap.utils.clamp(-7, 7, v / -320));
       npEq.style.setProperty('--eq', (1 + speed * 0.5).toFixed(2));
     },
   });
   // settle skew when scrolling stops
-  ScrollTrigger.addEventListener('scrollEnd', () => skewTrack(0));
+  ScrollTrigger.addEventListener('scrollEnd', () => skewTrack?.(0));
   setTrack(0);
 
   $$('[data-np]').forEach((btn) => {
