@@ -1,6 +1,6 @@
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {valid,uuid,publicView,fresh} from './admin/music-model.mjs';
-import {musicPDF,filename} from './music-pdf.mjs';
+import {musicPDF,filename,previewPages} from './music-pdf.mjs';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const now=()=>new Date().toISOString();
 const day=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(new Date());
@@ -103,6 +103,14 @@ export function createMusic({service,redis,signaturePush,origin,HttpError,readJs
       return answer(safe(row));
     }
     if(!uuid(b.id))fail();
+    if(b.action==='sync'){
+      const meta=await get(db(table).select('id,version,recycled_at').eq('id',b.id).maybeSingle());
+      if(!meta||meta.recycled_at)return answer({removed:true});
+      if(meta.version===b.version)return answer({unchanged:true});
+      const next=await get(db(table).select('*').eq('id',b.id).maybeSingle());
+      if(!next||next.recycled_at)return answer({removed:true});
+      return answer({row:safe(next)});
+    }
     const row=await get(db(table).select('*').eq('id',b.id).maybeSingle());
     if(!row)fail(404);
     if(b.version!==row.version)fail(409,'גרסה חדשה נשמרה. טענו מחדש כדי למנוע דריסה.');
@@ -162,6 +170,10 @@ export function createMusic({service,redis,signaturePush,origin,HttpError,readJs
         const o=b.options||{};
         if(!row.content.stages.some(s=>s.enabled&&(!o.ids||o.ids.includes(s.id))))fail(400,'בחרו לפחות שלב אחד.');
         bytes=await musicPDF(event,row.content,o);
+        if(b.preview===true&&!b.archive){
+          const pages=await previewPages(bytes).catch(()=>[]);
+          return answer({pages,pdf:bytes.toString('base64')});
+        }
         if(b.archive){
           const id=randomUUID();
           await get(bucket.upload(row.id+'/'+id+'.pdf',bytes,{contentType:'application/pdf',upsert:false}));

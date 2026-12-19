@@ -68,6 +68,11 @@ const iphone=process.argv.includes('--iphone');
 const browser=iphone?await webkit.launch():await chromium.launch({executablePath:process.env.TAMANO_QUOTE_CHROMIUM});
 const context=await browser.newContext({...(iphone?devices['iPhone 13']: {viewport:{width:1440,height:1000}}),locale:'he-IL'});
 await context.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+if(process.argv.includes('--standalone'))await context.addInitScript(()=>{
+ Object.defineProperty(navigator,'standalone',{value:true});
+ Object.defineProperty(navigator,'canShare',{value:({files})=>files[0].type==='application/pdf'});
+ Object.defineProperty(navigator,'share',{value:async({files})=>{window.sharedPDF=await files[0].slice(0,4).text()}});
+});
 const p=await context.newPage();
 p.setDefaultTimeout(5200);
 p.on('pageerror',err=>console.error('page',err.message));
@@ -76,6 +81,65 @@ const op=k=>p.locator('[data-op="'+k+'"]:visible').first().click();
 const shot=async(name,page=p)=>{await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(220);await save(name+'.png',await page.screenshot())};
 const first='music/'+events[0].id;
 preview:try{
+ if(process.argv.includes('--offline')){
+   await go(first,'.mplan');
+   await p.evaluate(()=>navigator.serviceWorker.ready);
+   await p.reload();await p.waitForSelector('.mplan');
+   p.once('dialog',d=>d.accept('example-passphrase'));
+   await op('offline');await p.waitForSelector('[href="music-offline.html"]');
+   const cached=await p.evaluate(async()=>Array.from(await (await caches.open('music-shell-v2')).keys(),r=>r.url));
+   assert.equal(cached.length,6);assert(!cached.some(u=>/api|pdf|snapshot/.test(u)));
+   const local=await context.newPage();local.setDefaultTimeout(10000);
+   await context.setOffline(true);
+   await local.goto(origin+'/admin/');
+   await local.waitForSelector('input[type=password]');
+   await local.fill('input','example-passphrase');await local.click('button.primary');
+   await local.waitForSelector('.mlive');
+   const version=rows[0].version;
+   await local.click('[data-act=next]');await local.waitForTimeout(400);
+   assert.equal(rows[0].version,version);
+   await local.reload();await local.fill('input','example-passphrase');await local.click('button.primary');
+   await local.waitForSelector('.mlive');
+   await context.setOffline(false);
+   await local.waitForFunction(()=>document.querySelector('[data-sync]').textContent.includes('סונכרנה'));
+   assert.equal(rows[0].content.live.id,plan.stages[1].id);
+   await context.setOffline(true);
+   await local.click('[data-act=next]');await local.waitForTimeout(400);
+   rows[0].version++;
+   await context.setOffline(false);
+   await local.waitForFunction(()=>document.querySelector('[data-sync]').textContent.includes('גרסה אחרת'));
+   assert.equal(rows[0].content.live.id,plan.stages[1].id);
+   console.log('PASS cold offline launch, cache isolation, encrypted reload, reconnect, version conflict');
+   break preview;
+ }
+ if(process.argv.includes('--sync')){
+   const second=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+   try{
+    const phone=await second.newPage();
+    phone.setDefaultTimeout(9000);
+    await go(first,'.mplan');
+    await phone.goto(origin+'/admin/#'+first);await phone.waitForSelector('.mplan');
+    await p.locator('.mstage summary').first().click();
+    await p.locator('.mstage [name=notes]').first().fill('מחשב אל מכשיר');
+    await p.waitForTimeout(1000);
+    await phone.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await phone.waitForFunction(()=>document.querySelector('.mstage [name=notes]').value==='מחשב אל מכשיר');
+    await phone.locator('.mstage summary').first().click();
+    await phone.locator('.mstage [name=notes]').first().fill('מכשיר אל מחשב');
+    await phone.waitForTimeout(1100);
+    await p.bringToFront();
+    await p.evaluate(()=>{document.activeElement.blur();window.dispatchEvent(new Event('focus'))});
+    await p.waitForFunction(()=>document.querySelector('.mstage [name=notes]').value==='מכשיר אל מחשב');
+    console.log('PASS two independent sessions, both directions');
+    await op('live');await p.waitForSelector('.mlive');await p.waitForTimeout(500);
+    await phone.goto(origin+'/admin/#'+first+'/live');await phone.waitForSelector('.mlive');
+    await phone.click('[data-act=next]');await phone.waitForTimeout(500);
+    await p.bringToFront();await p.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await p.waitForFunction(()=>document.querySelector('.mlive h1')?.innerText.includes('כניסת חתן'));
+    console.log('PASS Live progress across devices');
+   }finally{await second.close()}
+   break preview;
+ }
  if(process.argv.includes('--documents')){
    for(const phone of [true,false]){
      for(const internal of [true,false]){
@@ -101,18 +165,42 @@ preview:try{
    await go('music/'+events[2].id,'.mwizard');
    await p.check('[name=s14]');await p.uncheck('[name=s14]');
    await capture('wizard','[name=s2-title]');
+   const times=await p.locator('.mstep.open input[type=time]').evaluateAll(nodes=>nodes.map(n=>n.value));
+   assert.deepEqual(times,Array(12).fill(''));
+   await p.fill('[name=s7-start]','21:45');await p.fill('[name=s7-end]','22:05');
+   await capture('clock','[name=s7-start]');
    await go(first,'.mstage');
    await p.locator('.mstage summary').first().click();
    await capture('editor','.mstage[open]');
    await op('pdf');
    assert.equal(await p.inputValue('[name=layout]'),iphone?'phone':'a4');
-   await p.fill('.printTimes input >> nth=1','20:45');
+   await p.fill('.printTimes input >> nth=2','20:45');
    await p.uncheck('[name=times]');await p.check('[name=times]');
-   assert.equal(await p.inputValue('.printTimes input >> nth=1'),'20:45');
-   assert.equal(await p.locator('.printTimes input').count(),5);
+   assert.equal(await p.inputValue('.printTimes input >> nth=2'),'20:45');
+   assert.equal(await p.locator('.printTimes input').count(),10);
+   assert.deepEqual(await p.locator('.printTimes input').evaluateAll(nodes=>nodes.map(n=>n.value)),['','','20:45','','','','22:55','','00:00','']);
+   await p.fill('.printTimes input >> nth=2','21:00');
    await capture('export','.printTimes');
+   if(process.argv.includes('--standalone')){
+     p.setDefaultTimeout(18000);
+     assert(await p.evaluate(()=>navigator.standalone));
+     await op('preview');
+     await p.waitForFunction(()=>document.querySelector('[data-preview] img')?.naturalWidth>0);
+     await capture('preview','[data-preview] img');
+     await p.click('[data-preview] button');
+     await p.waitForFunction(()=>window.sharedPDF==='%PDF');
+     const [download]=await Promise.all([p.waitForEvent('download'),p.click('[data-preview] [download]')]);
+     assert(download.suggestedFilename().endsWith('.pdf'));
+     assert.equal(await download.failure(),null);
+     console.log('PASS in-app PDF preview, download, simulated file share');
+     await go(first,'.mplan');
+     await op('live');await p.waitForSelector('.mlive');
+     assert(!await p.locator('.mlive').innerText().then(v=>/Acoustic|03:15|00:18|\(\+1\)/.test(v)));
+     await shot('iphone-live');
+   }
    for(const width of [320,375,390,430,768,1440]){
      await p.setViewportSize({width,height:844});await checkWidth();
+     assert(await p.evaluate(()=>[...document.querySelectorAll('.mlive,.mplan,.mmoments,.mwizard')].every(el=>el.scrollWidth<=el.clientWidth+1)));
    }
    console.log('PASS responsive layout');break preview;
  }
@@ -138,10 +226,14 @@ preview:try{
  await p.fill('[name=s6-title]','Glass Song');
  await p.uncheck('[name=s6]');await p.check('[name=s6]');
  assert.equal(await p.inputValue('[name=s6-title]'),'Glass Song');
+ await p.fill('[name=s0-start]','18:45');
+ await p.fill('[name=s19-start]','23:55');await p.fill('[name=s19-end]','00:25');
  await op('build');
  await p.waitForSelector('.mstage');
  assert(!rows[2].content.stages.some(s=>s.name==='ברכות ונאומים'||s.name==='הקרנת סרטון'||s.name==='שיר סלואו'));
  assert.equal(rows[2].content.stages.find(s=>s.name==='שבירת כוס').songs[0].title,'Glass Song');
+ assert.equal(await p.locator('.mstage input[type=time]').count(),12);
+ assert.equal(await p.locator('.mstage [data-time]').evaluateAll(nodes=>nodes.filter(n=>n.textContent).length),2);
  await save('steps.pdf',await musicPDF(events[2],rows[2].content,{}));
  console.log('PASS inline stages and export');
  if(process.argv.includes('--steps-only'))break preview;
@@ -171,7 +263,7 @@ preview:try{
  await p.reload();await p.waitForSelector('.mlive');assert((await p.locator('.mlive h1').innerText()).includes('כניסת כלה'));
  await p.click('[data-act=skip]');await p.click('[data-act=prev]');await p.click('[data-act=undo]');
  p.once('dialog',d=>d.accept('15'));await p.click('[data-act=delay]');await p.waitForTimeout(400);
- assert.equal(rows[0].content.stages[2].start,'20:50');
+ assert.equal(rows[0].content.stages[2].start,'');
  await p.click('[data-act=close]');await p.waitForSelector('.mplan');
  await op('pdf');await op('archive');await p.waitForSelector('[data-op^="file:"]');assert.equal(files.size,1);
  await p.reload();await p.waitForSelector('.mplan');

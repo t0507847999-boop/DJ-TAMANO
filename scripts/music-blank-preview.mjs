@@ -20,6 +20,6 @@ const plan=fresh(groups.map(([time,name,...details])=>{
 }));
 const event={kind:'חתונה',names:'שמות',date:'תאריך',venue:'אולם'};
 for(const phone of [false,true]){
- const pdf=await musicPDF(event,plan,{phone,printTimes:{[plan.stages[1].id]:'21:00',[plan.stages[6].id]:''}});
+ const pdf=await musicPDF(event,plan,{phone});
  await writeFile(new URL('../../music-preview/blank-'+(phone?'mobile':'a4')+'.pdf',import.meta.url),pdf);
 }

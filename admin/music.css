@@ -98,5 +98,37 @@
 .music .printTimes input{appearance:none;box-sizing:border-box;padding:6px 9px;height:44px;font-variant-numeric:tabular-nums}
 @media(max-width:560px){
  .music .printTimes{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px}
- .music .printTimes label:last-child:nth-child(odd){grid-column:1/-1}
+ .music .printTimes>label:last-child:nth-child(odd){grid-column:1/-1}
+}
+
+.music .printTimes .pdfRange{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;grid-column:1/-1;margin:0;padding:0;border:0;min-width:0}
+.music .pdfRange legend{color:inherit;font-weight:700;padding:0 0 4px}
+.music .pdfRange label{font-size:.9rem}
+.music .pdfRange input{width:100%;min-width:0}
+
+.music .mclock{display:inline-flex;align-items:center;gap:6px;min-height:22px}
+.music .mclock svg{color:var(--music-red)}
+.music .mfields:has(input[name$="-end"]) label:has(input[type=time]){grid-column:auto}
+.music .mstage .mfields:has(input[name=end]){grid-template-columns:repeat(2,minmax(0,1fr))}
+.music .mstage .mfields:has(input[name=end]) label:first-child{grid-column:1/-1}
+.music .mstage .mfields:has(input[name=name]):not(:has(input[type=time])){grid-template-columns:minmax(0,1fr)}
+
+.music,.music .panel,.music [data-output],.music [data-preview],.music .mbar,.music .mlive{box-sizing:border-box;min-width:0;max-width:100%}
+.music,.music .mplan,.music .mwizard,.music [data-config]{grid-template-columns:minmax(0,1fr)}
+.music [data-preview]{scroll-margin-top:90px;padding-bottom:env(safe-area-inset-bottom)}
+.music [data-preview] img{width:100%;max-width:800px;display:block;margin:12px auto;height:auto}
+.music :is(.mbar,.mlive,.mfields,.mchecks)>*{min-inline-size:0;max-inline-size:100%;box-sizing:border-box}
+.music :is(.mbar,.mlive) :is(button,a){white-space:normal;overflow-wrap:anywhere;line-height:1.4;text-align:center}
+.music .mlive{padding-top:calc(16px + env(safe-area-inset-top));padding-bottom:calc(40px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+.music .mlive :is(time,bdi){direction:ltr;unicode-bidi:isolate}
+@media(max-width:600px){
+ .music .mlive .mbar{gap:8px}
+ .music .mlive button,.music .mbar :is(button,a){padding:10px 12px;min-height:44px}
+ .music .mlive h1{font-size:clamp(28px,9vw,44px);margin-block:16px}
+ .music .mlive .mbar:first-child strong{flex-basis:100%}
+ .music .mchecks{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .music .mcheck input{flex-shrink:0}
+ .music .mcheck{line-height:1.4;overflow-wrap:break-word}
+ .music [data-preview] .mbar{display:grid;grid-template-columns:1fr 1fr}
+ .music [data-preview] button{grid-column:1/-1}
 }

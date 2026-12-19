@@ -11,11 +11,14 @@ for(const [i,[option,steps]] of entrances.entries())test(option,()=>{
   assert.equal(first,steps.length+1);assert(!p.stages.some(s=>s.name==='סלואו'));
 });
 test('timing, hidden, manual and day rollover',()=>{
-  const p=create();p.stages=[stage('א'),stage('הסתר'),stage('ב')];
-  p.stages[1].enabled=false;p.stages[0].minutes=35;p.stages[2].end='01:00';
-  let rows=timeline(p,event.start);assert.equal(rows.length,2);assert.equal(rows[1].start,'00:15');assert.equal(rows[1].day,1);assert.equal(rows[1].minutes,45);
-  delay(p,event.start,rows[1].id,10);assert.equal(p.stages[2].start,'00:25');
-  p.auto=false;assert.equal(timeline(p,event.start)[0].start,'');
+  const p=create();p.stages=[stage('קבלת פנים'),stage('הסתר'),stage('אפטר פארטי')];
+  p.stages[1].enabled=false;p.stages[0].minutes=35;p.auto=true;
+  assert.deepEqual(timeline(p,event.start).map(timing),['','']);
+  Object.assign(p.stages[0],{start:'23:40',end:'00:15'});
+  p.stages[2].start='01:00';
+  const rows=timeline(p,event.start);
+  assert.equal(rows[0].endDay,1);assert.equal(rows[1].day,1);
+  delay(p,event.start,rows[1].id,10);assert.equal(p.stages[2].start,'01:10');
 });
 test('public projection and documents',async()=>{
  const p=create();p.prefs.private='hidden-internal';p.stages.push({...stage('not-for-client'),enabled:false});
@@ -27,16 +30,16 @@ test('public projection and documents',async()=>{
 test('all defaults and optional empty plan',()=>{
  for(const chosen of Object.values(presets))assert(valid(create('',{chosen,rounds:'',slow:'',position:10})));
 });
-test('wedding template uses event time, separate editable cues and client metadata',async()=>{
+test('wedding template leaves all times blank, separate editable cues and client metadata',async()=>{
  const p=create('',{preset:'חתונה',eventStart:'19:00',slow:'',position:10,rounds:''});
  assert(valid(p));
  const rows=timeline(p,'19:00');
- assert.deepEqual(rows.filter(s=>s.start).map(s=>[s.start,s.end]),[['19:00',''],['20:30','21:00'],['21:45','22:20'],['22:50','']]);
+ assert(rows.every(s=>!s.start&&!s.end));
  assert.deepEqual(rows.slice(2,6).map(s=>s.name),['כניסת חתן + הורים','כניסת כלה + הורים','קידושין','שבירת כוס']);
  rows.find(s=>s.name==='שיר קבה').songs[0].title='Example song';
  const html=await markup({...event,names:'נועה ואיתי',start:'19:00'},p);
- for(const value of ['נועה💞איתי','11.04.2030','Example song','שיר סלואו','20:30–21:00','21:45–22:20'])assert(html.includes(value));
- assert.equal(create('',{preset:'חתונה',eventStart:'20:00'}).stages[1].start,'21:30');
+ for(const value of ['נועה💞איתי','11.04.2030','Example song','שיר סלואו'])assert(html.includes(value));
+ assert.equal(create('',{preset:'חתונה',eventStart:'20:00'}).stages[1].start,'');
 });
 
 test('legacy song fields stay intact and private across midnight',async()=>{
@@ -46,11 +49,11 @@ test('legacy song fields stay intact and private across midnight',async()=>{
  p.stages[0].minutes=45;
  p.stages[2].start='01:00';
  const original=structuredClone(p),rows=timeline(p,event.start);
- assert.deepEqual(rows.map(timing),['23:40','00:25','01:00']);
- assert.equal(rows[2].day,1);
+ assert.deepEqual(rows.map(timing),['','','']);
  for(const output of [JSON.stringify(publicView(event,p)),await markup(event,p,{links:true}),await markup(event,p,{internal:true,links:true})]){
    assert(!/HiddenMix|youtu\.be|03:22|04:55|\(\+\d+\)|45 דקות/.test(output));
-   assert(output.includes('Song')&&output.includes('01:00'));
+   assert(output.includes('Song'));
+   if(output.startsWith('<'))assert(!output.includes('01:00'));
  }
  assert.deepEqual(original,p);
 });
@@ -58,10 +61,43 @@ test('legacy song fields stay intact and private across midnight',async()=>{
 test('PDF times group wedding cues and are export-only',async()=>{
  const p=create();p.stages=['קבלת פנים','חופה – כניסות','כניסת חתן','שבירת כוס','כניסה ראשונה לאולם','שיר סלואו','כניסה שנייה','אפטר פארטי'].map(stage);
  const [a,b,c,d,e,f,g,h]=p.stages;
- b.start='20:00';c.start='20:10';d.start='20:30';f.start='22:05';
+ a.start='19:00';b.start='20:00';c.start='20:10';d.start='20:30';f.start='22:07';
  const saved=structuredClone(p);
  const html=await markup({...event,start:'19:00'},p,{phone:true,printTimes:{[b.id]:'21:00',[e.id]:'21:45',[g.id]:'22:25',[h.id]:'00:00'}});
  for(const v of ['19:00','21:00','21:45','22:25','00:00','כניסת חתן','שבירת כוס','שיר סלואו'])assert(html.includes(v));
- for(const v of ['20:00','20:10','20:30','22:05'])assert(!html.includes(v));
+ for(const v of ['20:00','20:10','20:30','22:07'])assert(!html.includes(v));
  assert.deepEqual(p,saved);
+});
+
+test('wedding export defaults and editable ranges never modify source',async()=>{
+ const p=create();p.stages=['קבלת פנים','חופה','כניסה ראשונה','כניסה שניה','כניסה שלישית','אפטר פארטי'].map(stage);
+ const original=structuredClone(p);
+ const source=await markup(event,p);
+ assert(!source.includes('dir="ltr"'));
+ for(const s of p.stages){
+   const id=s.id;
+   for(const phone of [true,false]){
+     const range=await markup(event,p,{phone,printTimes:{[id]:'23:50',[id+'-end']:'00:20'}});
+     assert(range.includes('23:50–00:20</bdi> – '));
+     const single=await markup(event,p,{phone,printTimes:{[id]:'00:00'}});
+     assert(single.includes('00:00</bdi> – '));
+   }
+ }
+ const id=p.stages[2].id;
+ const edited=await markup(event,p,{phone:true,printTimes:{[id]:'23:50',[id+'-end']:'00:20'}});
+ assert(edited.includes('23:50–00:20'));
+ assert(!(await markup(event,p,{times:false})).includes('21:45'));
+ assert.deepEqual(p,original);
+});
+
+test('untimed stages omit stored hours from PDF and customer view for all event types',async()=>{
+ const p=create();
+ p.stages=['כניסת חתן','כניסת כלה','קידושין','שבירת כוס','סלואו','הפסקת אוכל','שיר סיום','חופה אחרת'].map(n=>({...stage(n),start:'13:17',end:'15:29',minutes:132}));
+ for(const kind of ['חתונה','אירוע פרטי']){
+   const e={...event,kind};
+   assert(publicView(e,p).stages.every(s=>!s.start&&!s.end));
+   const html=await markup(e,p,{internal:true,printTimes:{[p.stages[0].id]:'19:38'}});
+   assert(!/13:17|15:29|19:38|זמנים משוערים/.test(html));
+ }
+ assert(p.stages.every(s=>s.start==='13:17'&&s.end==='15:29'));
 });

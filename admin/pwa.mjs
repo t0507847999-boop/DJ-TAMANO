@@ -12,7 +12,29 @@ window.addEventListener('appinstalled', () => {
 });
 
 if (isSecureContext && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/admin/sw.mjs', { scope: '/admin/', updateViaCache: 'none' }).catch(() => {});
+  const sw=navigator.serviceWorker;
+  const controlled=!!sw.controller;
+  sw.register('/admin/sw.mjs',{scope:'/admin/',updateViaCache:'none'}).then(registration=>{
+    let last=Date.now();
+    const update=()=>{
+      if(document.hidden||!navigator.onLine||Date.now()-last<60000)return;
+      last=Date.now();
+      registration.update().catch(()=>{});
+    };
+    document.addEventListener('visibilitychange',update);
+    window.addEventListener('online',update);
+    window.addEventListener('pageshow',update);
+  }).catch(()=>{});
+  // Do not interrupt editing, signing, or a running Live session.
+  sw.addEventListener('controllerchange',()=>{
+    if(!controlled||!location.hash.startsWith('#music')||document.querySelector('[data-music-update]'))return;
+    const button=document.createElement('button');
+    button.dataset.musicUpdate='';
+    button.className='quiet';
+    button.textContent='גרסה חדשה זמינה · רענון לאחר שמירה';
+    button.onclick=()=>location.reload();
+    document.querySelector('#music')?.prepend(button);
+  });
 }
 
 export function connectInstall(root = document) {

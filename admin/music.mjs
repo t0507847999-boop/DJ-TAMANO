@@ -1,5 +1,5 @@
 import {request} from './runtime.mjs';
-import {esc as h,pdfGroups,stage,song,preferences,presets,styles,statuses,danceTypes,names,entrances,build,timeline,timing,valid, fresh} from './music-model.mjs';
+import {esc as h,momentLabel,stageTime,pdfGroups,stage,song,preferences,presets,styles,statuses,danceTypes,names,entrances,build,timeline,valid, fresh} from './music-model.mjs';
 import {startLive,offlineFile} from './music-live.mjs';
 
 let release;
@@ -75,13 +75,49 @@ export async function mountMusic(app,page,id,data){
     });
   }
   const unload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};
-  const retry=()=>{if(dirty)flush().catch(fail)};
+  let pulling=false,closed=false,busy=false;
+  const available=()=>!closed&&!dirty&&!busy&&!liveEnd?.pending()&&root.isConnected&&row&&navigator.onLine&&!document.hidden;
+  async function refreshMusic(){
+    if(!available()||pulling)return;
+    const version=row.version;
+    pulling=true;
+    try{
+      const change=await api({action:'sync',id:row.id,version});
+      if(!available()||row.version!==version||change.unchanged)return;
+      if(change.removed){location.replace('#music');return}
+      if(!change.row||change.row.version<=version)return;
+      // Keep in-progress PDF settings or an active form intact until the user leaves it.
+      if(!liveEnd&&(root.querySelector('[data-output]')?.childElementCount||
+          root.querySelector('.mplan')?.contains(document.activeElement))){
+        note('יש עדכון ממכשיר אחר. סיימו את העריכה ורעננו.');return;
+      }
+      const open=root.querySelector('.mstage[open]')?.dataset.stage;
+      const stageId=plan.stages[open]?.id;
+      if(liveEnd&&!liveEnd.applyRemote(change.row.content,change.row.locked))return;
+      setRow(change.row);undo=[];
+      if(!liveEnd){
+        plan=structuredClone(row.content);
+        edit(plan.stages.findIndex(s=>s.id===stageId));note('עודכן ממכשיר אחר');
+      }
+    }catch{if(!dirty)note('הסנכרון ייבדק שוב בחיבור הבא')}
+    finally{pulling=false}
+  }
+  const retry=()=>{if(dirty)flush().catch(fail);else void refreshMusic()};
+  const resume=()=>{if(document.hidden){if(dirty)flush().catch(fail)}else retry()};
+  const poll=id?setInterval(refreshMusic,15000):null;
+  document.addEventListener('visibilitychange',resume);
+  window.addEventListener('focus',retry);
+  window.addEventListener('pageshow',retry);
   window.addEventListener('beforeunload',unload);window.addEventListener('online',retry);
   release=async function cleanup(){
     clearTimeout(timer);liveEnd?.();
     try{await flush()}catch(err){
       if(!confirm(err.message+' '+pendingError+' לוותר על השינויים?')){history.replaceState(null,'',activeHash);release=cleanup;return false}
     }
+    closed=true;clearInterval(poll);
+    document.removeEventListener('visibilitychange',resume);
+    window.removeEventListener('focus',retry);
+    window.removeEventListener('pageshow',retry);
     window.removeEventListener('beforeunload',unload);window.removeEventListener('online',retry);
     if(preview)URL.revokeObjectURL(preview);
   };
@@ -143,8 +179,15 @@ export async function mountMusic(app,page,id,data){
   const head=()=>`<a href="#music">כל לוחות הזמנים ←</a><div class="mbar"><div><h2>${h(event.names)}</h2>${meta(event)}</div>
     ${badge(row)}<strong data-save role="status"></strong></div>`;
   let readStages;
+  const clockIcon='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>';
+  const clockFields=(prefix,s,start)=>{
+    const label=momentLabel(s.name);
+    if(!label)return '';
+    const picker=(key,title,value)=>input(prefix+key,'<span class="mclock">'+clockIcon+title+'</span>',value,'time',`dir="ltr" lang="he-IL" aria-label="${h(label+' '+(title||'שעה'))}"`);
+    return picker('start','התחלה',start)+picker('end','סיום (רשות)',s.end);
+  };
   const fieldsFor=name=>{
-    const style=name.startsWith('סבב ריקודים')||['קבלת פנים','אפטר פארטי','הפסקת אוכל'].includes(name);
+    const style=name.startsWith('סבב ריקודים')||['קבלת פנים','אפטר פארטי','אפטר פרטי','הפסקת אוכל'].includes(name);
     const track=!style&&!['קידושין','ברכות ונאומים','הקרנת סרטון','הופעת אמן','חופה – כניסות'].includes(name);
     return {style,track};
   };
@@ -159,7 +202,7 @@ export async function mountMusic(app,page,id,data){
       if(!selected){config.textContent='השלבים והשירים יועתקו מהתבנית. ניתן לשנות הכול לפני השיתוף.';return}
       const wedding=k==='חתונה';
       const order=names.map((_,i)=>i).slice(0,21);
-      if(wedding){order.splice(1,0,21);order.splice(order.indexOf(12),0,22,23)}
+      if(wedding){order.splice(1,0,21);order.splice(order.indexOf(12),0,22,23);order.splice(order.indexOf(19),0,24)}
       const labels=wedding?{2:'כניסת חתן + הורים',3:'כניסת כלה + הורים',5:'קידושין',7:'כניסה ראשונה לאולם',8:'שיר סלואו'}:{};
       config.innerHTML=`<h2>02 · שלבי האירוע</h2><div class="msteps"></div>
       ${input('custom','שלב מותאם אישית')}
@@ -171,11 +214,11 @@ export async function mountMusic(app,page,id,data){
       ${input('special','מספר ריקודים מיוחדים','','number','min="0" max="100"')}
       ${input('rounds','מספר סבבי ריקודים','','number','min="0" max="100"')}
       ${select('mode','סוג הריקודים בכל הסבבים',danceTypes,k==='חתונה דתית'?danceTypes[2]:'')}
-      </div><p>בחירה מפורשת מחליפה את הסימון למעלה. שדות השירים והשעות הם לבחירה.</p>
+      </div><p>בחירה מפורשת מחליפה את הסימון למעלה. לשעה בודדת מלאו רק את שעת ההתחלה.</p>
 `;
       const list=config.querySelector('.msteps');
       const cards=new Map();
-      const initial=build({preset:k,eventStart:event.start,chosen:order,entry:'',slow:'',position:10,rounds:'',mode:''});
+      const initial=build({preset:k,chosen:order,entry:'',slow:'',position:10,rounds:'',mode:''});
       function card(s,key,on){
         const el=document.createElement('div');
         el.className='mstep';
@@ -183,7 +226,7 @@ export async function mountMusic(app,page,id,data){
         const field=(name,label,type='text',extra='')=>input(key+'-'+name,label,s[name]??'',type,extra);
         el.innerHTML=check(key,s.name,on)+`<div class="mfold" id="fields-${key}"><div>
           <fieldset class="mfields" aria-label="${h(s.name)}">
-          ${input(key+'-start','שעה',s.start||(s.name===names[0]?event.start:''),'time','dir="ltr"')}
+          ${clockFields(key+'-',s,s.start)}
           ${style?field('custom','סגנונות מוזיקליים'):''}
           ${track?field('title','שם השיר')+field('artist','שם האמן'):''}
           ${area(key+'-notes','הערות',s.notes)}
@@ -211,7 +254,7 @@ export async function mountMusic(app,page,id,data){
         const b=Object.fromEntries(new FormData(root.querySelector('form')));
         if(Number(b.rounds)>100||Number(b.special)>100)return;
         const chosen=order.filter((i,j)=>baseCards[j].box.checked);
-        const draft=build({...b,eventStart:event.start,chosen,custom:''});
+        const draft=build({...b,chosen,custom:''});
         const active=new Set(draft.stages.map(s=>s.name));
         for(const [name,c] of cards){
           const i=Number(c.key.slice(1));
@@ -242,7 +285,7 @@ export async function mountMusic(app,page,id,data){
           const c=cards.get(s.name);
           if(!c)return true;
           if(!c.box.checked)return false;
-          for(const name of ['start','custom','notes','title','artist']){
+          for(const name of ['start','end','custom','notes','title','artist']){
             const v=b[c.key+'-'+name];
             if(v===undefined)continue;
             if(['title','artist'].includes(name))s.songs[0][name]=v;
@@ -262,11 +305,11 @@ export async function mountMusic(app,page,id,data){
     return `<details class="panel mstage${s.enabled?'':' inactive'}" data-stage="${i}">
       <summary><span class="mhandle" draggable="true" title="גרירה לשינוי סדר">⠿</span>
       <small>${String(i+1).padStart(2,'0')}</small> <strong>${h(s.name)}</strong>
-      <bdi data-time>${s.enabled?h(t&&timing(t)):'מוסתר'}</bdi> </summary>
+      <bdi data-time>${s.enabled?h(stageTime(t)):'מוסתר'}</bdi> </summary>
       <div class="mbar">${check('enabled','שלב פעיל',s.enabled)}
       ${button('up','העלאה ↑')}${button('down','הורדה ↓')}${button('copy','שכפול')}${button('remove','מחיקה')}</div>
       <div class="mfields">${input('name','שם השלב',s.name)}
-      ${input('start','שעה',t?.start||s.start,'time','dir="ltr"')}</div>
+      ${clockFields('',s,t?.start||s.start)}</div>
       ${track||hasSong?`${s.songs.map((t,j)=>`<fieldset data-song="${j}" class="mfields">
       ${input('title','שם השיר',t.title)}${input('artist','שם האמן',t.artist)}
       ${s.songs.length>1?button('removeSong','הסרת שיר'):''}</fieldset>`).join('')}
@@ -310,16 +353,20 @@ export async function mountMusic(app,page,id,data){
         if(track)s.songs[track.dataset.song][k]=val;
         else if(k.startsWith('genre'))s.styles=styles.filter((_,j)=>box.querySelector('[name=genre'+j+']').checked);
         else s[k]=val;
-        if(k==='start')s.explicitTime=true;
         if(k==='enabled')box.classList.toggle('inactive',!val);
-        if(k==='name')box.querySelector('summary strong').textContent=val;
+        if(k==='name'){
+          box.querySelector('summary strong').textContent=val;
+          const fields=el.closest('.mfields');
+          fields.querySelectorAll('label:has(input[type=time])').forEach(label=>label.remove());
+          fields.insertAdjacentHTML('beforeend',clockFields('',s,s.start));
+        }
       }
-      const updated=new Map(timeline(plan,event.start).map(t=>[t.id,timing(t)]));
+      const updated=new Map(timeline(plan,event.start).map(t=>[t.id,t]));
       editor.querySelectorAll('[data-stage]').forEach((box,i)=>{
-        const time=updated.get(plan.stages[i].id);
-        box.querySelector('[data-time]').textContent=time??'מוסתר';
+        const current=updated.get(plan.stages[i].id);
+        box.querySelector('[data-time]').textContent=current?stageTime(current):'מוסתר';
         const input=box.querySelector('[name=start]');
-        if(input!==el&&time!==undefined)input.value=time;
+        if(input&&input!==el&&current)input.value=current.start;
       });
       change();
     };
@@ -356,11 +403,16 @@ export async function mountMusic(app,page,id,data){
     const values=new Map();
     function refresh(){
       const selected=timeline(plan,event.start).filter(s=>output().querySelector('[name="pdf-'+s.id+'"]').checked);
-      const fields=pdfGroups(selected,event.kind).filter(g=>g.timed).map(({head,label})=>
-        input('printTime-'+head.id,label||head.name,values.get(head.id)??head.start,'time','dir="ltr" lang="he-IL"'));
+      const fields=pdfGroups(selected,event.kind).filter(g=>g.timed).map(g=>{
+        const id=g.head.id,title=g.label||g.head.name;
+        const {start,end}=g.head;
+        const picker=(key,label,value)=>input('printTime-'+key,label,values.get(key)??value,'time','dir="ltr" lang="he-IL"');
+        return `<fieldset class="pdfRange"><legend>${h(title)}</legend>${picker(id,'התחלה',start)}${picker(id+'-end','סיום (רשות)',end)}</fieldset>`;
+      });
       panel.hidden=!fields.length||!output().querySelector('[name=times]').checked;
-      panel.innerHTML='<h3>זמנים למסמך בלבד</h3><div class="printTimes">'+fields.join('')+'</div>';
+      panel.innerHTML='<h3>זמנים למסמך בלבד</h3><p>לשעה בודדת מלאו רק את שעת ההתחלה.</p><div class="printTimes">'+fields.join('')+'</div>';
     }
+    output().querySelector('section').oninput=()=>output().querySelector('[data-preview]')?.replaceChildren();
     panel.oninput=e=>values.set(e.target.name.slice(10),e.target.value);
     output().querySelector('section').onchange=e=>{
       if(e.target.name==='times'||e.target.name.startsWith('pdf-'))refresh();
@@ -371,31 +423,51 @@ export async function mountMusic(app,page,id,data){
     await flush();
     const find=k=>output().querySelector('[name="'+k+'"]');
     const internal=find('audience').value==='dj';
-    if(op==='sendPDF'&&internal&&!confirm('המסמך כולל הערות פנימיות. לשתף בכל זאת?'))return;
+
     const options={internal,phone:op!=='print'&&find('layout').value==='phone',ids:plan.stages.filter(s=>s.enabled&&find('pdf-'+s.id).checked).map(s=>s.id)};
     for(const k of ['times','songs','styles','notes'])options[k]=find(k).checked;
     options.printTimes=Object.fromEntries([...output().querySelectorAll('[name^=printTime-]')].map(el=>[el.name.slice(10),el.value]));
     note('מכין מסמך…');
-    const response=await request('music',{action:'pdf',id:row.id,version:row.version,options,archive:op==='archive'});
-    const blob=await response.blob(),name=[event.kind,event.names,event.date,internal?'DJ':'לקוח',options.phone?'מובייל':'A4'].join(' - ').replace(/[\\/:*?"<>|]/g,'')+'.pdf';
-    note('המסמך מוכן');
+    const target=output().querySelector('[data-preview]');
+    const response=await request('music',{action:'pdf',id:row.id,version:row.version,options,archive:op==='archive',preview:op==='preview'});
+    if(!target?.isConnected)return;
     if(op==='archive'){row.files=(await api()).plans.find(p=>p.id===row.id).files;edit();note('נשמר בהיסטוריה');return}
-    if(op==='download')return download(blob,name);
-    if(op==='sendPDF'){
-      const files=[new File([blob],name,{type:'application/pdf'})];
-      if(navigator.canShare?.({files})){
-        const btn=document.createElement('button');btn.className='primary';btn.textContent='בחירת WhatsApp או יישום אחר';
-        btn.onclick=()=>navigator.share({files}).catch(fail);
-        output().querySelector('[data-preview]').replaceChildren(btn);return;
-      }
-      download(blob,name);note('צרפו את הקובץ שהורד לשיחת WhatsApp');return;
-    }
+    const name=[event.kind,event.names,event.date,internal?'DJ':'לקוח',options.phone?'מובייל':'A4'].join(' - ').replace(/[\\/:*?"<>|]/g,'')+'.pdf';
+    let blob,pages=[];
+    if(op==='preview'){
+      const data=await response.json();
+      pages=data.pages;
+      blob=new Blob([Uint8Array.from(atob(data.pdf),c=>c.charCodeAt(0))],{type:'application/pdf'});
+    }else blob=await response.blob();
     if(preview)URL.revokeObjectURL(preview);
     preview=URL.createObjectURL(blob);
+    const actions=document.createElement('div');actions.className='mbar';
     const link=document.createElement('a');link.href=preview;link.target='_blank';link.rel='noopener';
-    link.textContent=op==='print'?'פתיחת מסמך להדפסה':'פתיחת תצוגה מקדימה';
-    output().querySelector('[data-preview]').replaceChildren(link);
-    link.focus();
+    link.className='quiet';
+    link.textContent=op==='print'?'פתיחה להדפסה':'פתיחת PDF';
+    const file=document.createElement('a');file.className='quiet';file.href=preview;file.download=name;file.textContent='הורדת הקובץ';
+    actions.append(link,file);
+    const files=[new File([blob],name,{type:'application/pdf'})];
+    if(navigator.share&&navigator.canShare?.({files})){
+      const share=document.createElement('button');share.type='button';share.className='primary';share.textContent='שיתוף או שמירה בקבצים';
+      share.onclick=async()=>{
+        if(internal&&!confirm('המסמך כולל הערות פנימיות. לשתף בכל זאת?'))return;
+        try{await navigator.share({files})}catch(err){if(err.name!=='AbortError')note('השיתוף לא זמין. ניתן להוריד את הקובץ.')}
+      };
+      actions.append(share);
+    }else if(op==='sendPDF')actions.append('השיתוף אינו זמין. הורידו את המסמך וצרפו אותו להודעה.');
+    target.replaceChildren(actions);
+    if(op==='preview'&&!pages.length)target.append('התצוגה המובנית אינה זמינה. לחצו על פתיחת PDF.');
+    for(const [i,page] of pages.entries()){
+      const image=document.createElement('img');
+      image.src='data:image/jpeg;base64,'+page;
+      image.alt='עמוד '+(i+1)+' מתוך '+pages.length;
+      image.loading=i?'lazy':'eager';
+      target.append(image);
+    }
+    note('המסמך מוכן');
+    target.scrollIntoView({block:'start'});
+    if(op==='download')file.click();
   }
   async function live(){
     await flush();
@@ -423,7 +495,7 @@ export async function mountMusic(app,page,id,data){
       if(!form.reportValidity())return;
       const b=Object.fromEntries(new FormData(form));
       const source=templates.find(p=>p.id===b.preset);
-      const data=source?structuredClone(source.content):build({...b,eventStart:event.start,chosen:names.flatMap((_,i)=>b['s'+i]?[i]:[])});
+      const data=source?structuredClone(source.content):build({...b,chosen:names.flatMap((_,i)=>b['s'+i]?[i]:[])});
       if(source)data.stages.forEach(s=>s.id=crypto.randomUUID());
       else readStages(data,b);
       if(data.stages.length && !data.stages.some(s=>s.enabled))throw Error('התבנית אינה מכילה שלבים פעילים');
@@ -443,8 +515,8 @@ export async function mountMusic(app,page,id,data){
       await flush();
       const pin=prompt('בחרו סיסמה של 10 תווים לפחות. עותק מקומי קודם במכשיר יוחלף.');
       if(pin===null)return;
-      await offlineFile({event:{names:event.names,start:event.start},content:plan,locked:row.locked},pin);
-      output().innerHTML='<p class="notice">עותק מוצפן נשמר בדפדפן הזה. פתחו וסמנו בסימניות לפני ניתוק. השינויים בעותק נשמרים במכשיר בלבד. <a href="music-offline.html" target="_blank" rel="noopener">פתיחת העותק המקומי</a></p>';return;
+      await offlineFile({id:row.id,version:row.version,event:{names:event.names,start:event.start},content:plan,locked:row.locked},pin);
+      output().innerHTML='<p class="notice">עותק מוצפן נשמר בדפדפן הזה. פתחו וסמנו בסימניות לפני ניתוק. התקדמות תסונכרן עם חזרת החיבור כשהעותק פתוח והחשבון מחובר. <a href="music-offline.html" target="_blank" rel="noopener">פתיחת העותק המקומי</a></p>';return;
     }
     if(op==='pdf')return pdf();
     if(op==='share')return sharing();
@@ -465,7 +537,7 @@ export async function mountMusic(app,page,id,data){
       const url=result.url;
       edit();sharing();
       output().querySelector('[data-url]').innerHTML=input('url','קישור אישי',url,'text','readonly dir="ltr"')+
-        button('copyUrl','העתקה')+' <a class="primary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent('לו״ז מוזיקלי · DJ TAMANO '+url)+'">שיתוף ב־WhatsApp</a>';
+        button('copyUrl','העתקה')+' <a class="primary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent('לו״ז מוזיקלי · DJ TAMANO\n'+url)+'">שיתוף ב־WhatsApp</a>';
       return;
     }
     if(op==='copyUrl'){await navigator.clipboard.writeText(output().querySelector('[name=url]').value);note('הועתק');return}
@@ -496,8 +568,8 @@ export async function mountMusic(app,page,id,data){
   root.onclick=async e=>{
     const el=e.target.closest('[data-op]');
     if(!el||el.disabled||el.dataset.op==='pick')return;
-    el.disabled=true;host.querySelector('#mutation-error').textContent='';
-    try{await click(el)}catch(err){fail(err)}finally{el.disabled=false}
+    busy=true;el.disabled=true;host.querySelector('#mutation-error').textContent='';
+    try{await click(el)}catch(err){fail(err)}finally{el.disabled=false;busy=false}
   };
   root.onsubmit=e=>e.preventDefault();
   if(!id)return board();
