@@ -5,6 +5,8 @@
 !server.mjs
 !request-handler.mjs
 !admin-server.mjs
+!music-server.mjs
+!music-pdf.mjs
 !sessions.mjs
 !contract-pdf.mjs
 !contract-pdf.py
