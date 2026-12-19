@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
-import {publicView,esc,timing,songText,preferences} from './admin/music-model.mjs';
+import {publicView,esc,songText,preferences} from './admin/music-model.mjs';
 
 const asset=async name=>(await readFile(new URL('./admin/quote-assets/'+name,import.meta.url))).toString('base64');
 export function filename(e,internal){
@@ -10,77 +10,78 @@ export async function markup(event,plan,opts={}){
   const {stages}=publicView(event,plan);
   const items=stages.filter(s=>!opts.ids||opts.ids.includes(s.id));
   if(!items.length)throw Error('NO_STAGES');
-  const [logo,he,latin]=await Promise.all(['logo-mark.webp','heebo-hebrew-wght-normal.woff2','heebo-latin-wght-normal.woff2'].map(asset));
-  const internal=opts.internal===true;
-  const p=t=>t?`<p dir="auto">${esc(t)}</p>`:'';
-  if(!internal){
-    const paper=await asset('music-letterhead.png');
-    const wedding=event.kind==='חתונה';
-    const couple=wedding?event.names.replace(/\s+(?:&|\+|ו(?=[א-ת]))\s*/,'💞'):event.names;
-    const blocks=new Set(plan.stages.filter(s=>s.block===true).map(s=>s.id));
-    const rows=items.map(s=>{
-      const lines=[
-        s.pending&&'טרם נקבע',s.dance,
-        opts.duration!==false&&!blocks.has(s.id)&&s.minutes!==''&&s.minutes+' דקות',
-        opts.styles!==false&&[...s.styles,s.custom].filter(Boolean).join(' · '),
-        opts.notes!==false&&s.notes
-      ].filter(Boolean).map(x=>`<bdi>${esc(x)}</bdi>`);
-      const songs=s.songs.map(t=>[
-        opts.songs!==false&&esc(songText(t)),
-        opts.links&&t.url&&`<a href="${esc(t.url)}">פתיחת השיר</a>`
-      ].filter(Boolean).join(' ')).filter(Boolean);
-      const time=opts.times!==false&&timing(s);
-      const label=wedding?({
-        'חופה – כניסות':'<b>חופה :</b> כניסות.',
-        'כניסה ראשונה לאולם':'<b>אולם :</b> כניסה ראשונה :',
-        'קידושין':'קידושין','הפסקת אוכל':'<b>הפסקת אוכל</b>',
-        'סבב ריקודים ראשון':'<b>ריקודים</b>','סבב ריקודים שני':'<b>ריקודים :</b>'
-      })[s.name]:null;
-      const gap=time||s.name==='הפסקת אוכל'||s.name==='שיר סיום';
-      return `<section class="${gap?'gap':''}">${time?`<strong dir="ltr">${esc(time)}</strong>`:''}
-        ${typeof label==='string'?label:'<b>'+esc(s.name)+' :</b>'} ${[...songs.map(x=>'<bdi>'+x+'</bdi>'),...lines].join(' · ')}</section>`;
-    }).join('');
-    return `<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><style>
-      @font-face{font-family:Heebo;src:url(data:font/woff2;base64,${he});font-weight:100 900}
-      @font-face{font-family:Latin;src:url(data:font/woff2;base64,${latin});font-weight:100 900}
-      @page{size:A4;margin:0}
-      body{margin:0;font:11pt/1.34 Heebo,Latin,sans-serif;overflow-wrap:anywhere}
-      img{position:fixed;top:-7mm;left:0;width:210mm;height:304mm;z-index:-1}
-      table{width:150mm;margin:auto;border-collapse:collapse;table-layout:fixed}td{padding:0}thead td{height:34mm}tfoot td{height:46mm}header{text-align:center;break-inside:avoid;break-after:avoid;font-size:12pt}
-      h1,h2{font-size:13pt;margin:0}h2{margin:8mm 0 5mm}
-      h2,strong{text-decoration:underline;text-underline-offset:2px}
-      section{break-inside:avoid;margin-bottom:3mm;orphans:2;widows:2}
-      strong{display:block;text-align:right;break-after:avoid}
-      bdi{white-space:pre-wrap}a{color:inherit}
-      ${wedding?'section{margin:0;line-height:1.5}.gap{margin-top:5mm}h2{margin:10mm 0 0}header{line-height:1.5}':''}
-    </style><img alt="" src="data:image/png;base64,${paper}">
-    <table><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr><td><header><h1>${wedding?"החתונה":esc(event.kind)}</h1>
-      <b>${esc(couple)}</b> <bdi>${esc(event.date.split('-').reverse().join('.'))}</bdi>
-      <div>${esc(event.venue)}</div>
-      <h2>לו״ז אירוע (זמנים משוערים)</h2></header>${rows}</td></tr></tbody></table></html>`;
+  const [paper,he,latin]=await Promise.all(['music-letterhead.png','heebo-hebrew-wght-normal.woff2','heebo-latin-wght-normal.woff2'].map(asset));
+  const internal=opts.internal===true,phone=opts.phone===true;
+  const wedding=event.kind==='חתונה';
+  const couple=wedding?event.names.replace(/\s+(?:&|\+|ו(?=[א-ת]))\s*/,'💞'):event.names;
+  const text=v=>String(v??'').trim();
+  const join=values=>values.map(text).filter(Boolean).map(v=>`<bdi>${esc(v)}</bdi>`).join(' · ');
+  // Only explicit ranges belong in the document. Never infer an end from a legacy duration.
+  const ranges=new Map(plan.stages.map(s=>[s.id,s.end]));
+  const row=(name,time,details)=>text(name)||time||details?
+    `<section><h3>${time?`<bdi dir="ltr">${esc(time)}</bdi>`:''}${esc(text(name))}</h3>${details}</section>`:'';
+  const line=value=>value?`<div class="line">${value}</div>`:'';
+  const groups=[];
+  for(const s of items){
+    const time=opts.times!==false&&s.start?[s.start,ranges.get(s.id)].filter(Boolean).join('–'):'';
+    const details=join([
+      ...(opts.songs===false?[]:s.songs.map(songText)),
+      ...(opts.styles===false?[]:[...s.styles,s.custom]),
+      opts.notes===false?'':s.notes
+    ]);
+    const child=wedding&&/^(כניסת |חתן עם|כלה עם|מפזרי |קידושין|שבירת כוס|שיר סלואו|שיר קבה|שיר לפני|סבב ריקודים|ריקודים$|סגנונות מוזיקליים|מוזיקת רקע)/.test(s.name);
+    if(child&&!s.start&&groups.length){
+      groups.at(-1).details+=line([esc(text(s.name)),details].filter(Boolean).join(' · '));
+    }else{
+      groups.push({name:s.name,time,details:line(details)});
+    }
   }
+  const rows=groups.map(g=>row(g.name,g.time,g.details)).join('');
+  const extra=internal?Object.entries(preferences).map(([key,label])=>{
+    const value=text(plan.prefs[key]);
+    return value&&(key!=='private'||opts.notes!==false)?row(label,'',line(join([value]))):'';
+  }).join(''):'';
   return `<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><style>
-  @font-face{font-family:Heebo;src:url(data:font/woff2;base64,${he});font-weight:100 900}
-  @font-face{font-family:Latin;src:url(data:font/woff2;base64,${latin});font-weight:100 900}
-  @page{size:A4;margin:15mm 14mm 20mm}
-  body{margin:0;color:#201e21;font:11pt/1.45 Heebo,Latin,sans-serif;overflow-wrap:anywhere}
-  header{background:#111114;color:white;border-bottom:4px solid #c52237;padding:18px 25px}
-  img{width:175px;height:auto;float:left}h1,h2,h3,p{margin:0}h1{font-size:19pt}h2{font-size:16pt}
-  .meta{padding:15px 0}section{break-inside:avoid;border-top:1px solid #d4ced0;padding:11px 0}
-  h3{font-size:13pt;break-after:avoid}b,a{color:#a21c32}p{white-space:pre-wrap;orphans:2;widows:2;text-align:right}
-  .no{display:inline-block;min-width:30px;font-family:Latin}aside{padding:12px 0;border-top:3px solid #bd2338}
-  </style><header><img src="data:image/webp;base64,${logo}"><h1>לו״ז אירוע (זמנים משוערים)</h1>
-  ${internal?'מסמך עבודה פנימי · DJ':'תוכנית מוזיקלית'} </header>
-  <div class="meta"><h2>${esc(event.names)}</h2>${[event.kind,event.date.split('-').reverse().join('.'),event.venue,
-    opts.times!==false&&[event.start,event.end].filter(Boolean).join(' – ')].filter(Boolean).map(x=>'<bdi>'+esc(x)+'</bdi>').join(' · ')}</div>
-  ${items.map((s,i)=>`<section><h3><b class="no">${String(i+1).padStart(2,'0')}</b> ${esc(s.name)}
-  ${s.pending?' · טרם נקבע':''}</h3>
-  <b>${[opts.times!==false&&timing(s),opts.duration!==false&&s.minutes!==''&&s.minutes+' דקות',s.dance].filter(Boolean).map(x=>'<bdi>'+esc(x)+'</bdi>').join(' · ')}</b>
-  ${s.songs.map(t=>(opts.songs!==false?p(songText(t)):'')+(opts.links&&t.url?'<a href="'+esc(t.url)+'">פתיחת השיר</a>':'')).join('')}
-  ${opts.styles!==false?p([...s.styles,s.custom].filter(Boolean).join(' · ')):''}
-  ${opts.notes!==false?p(s.notes):''}</section>`).join('')}
-  ${internal?Object.entries(preferences).filter(([k])=>plan.prefs[k]&&(opts.notes!==false||k!=='private')).map(([k,v])=>`<section><h3>${v}</h3>${p(plan.prefs[k])}</section>`).join(''):''}
-  </html>`;
+    @font-face{font-family:Heebo;src:url(data:font/woff2;base64,${he});font-weight:100 900}
+    @font-face{font-family:Latin;src:url(data:font/woff2;base64,${latin});font-weight:100 900}
+    @page{size:A4;margin:0}
+    body{margin:0;font:14pt/1.32 Heebo,Latin,sans-serif;color:#1d1a1e;text-align:right;overflow-wrap:anywhere}
+    table{width:182mm;margin:auto;border-collapse:collapse;table-layout:fixed}
+    td{padding:0}thead td{height:31mm}tfoot td{height:45mm}
+    header{text-align:center;break-inside:avoid;break-after:avoid}
+    section{break-inside:avoid;orphans:2;widows:2}
+    h3{break-after:avoid}
+    .compact section{margin-top:1.75mm}
+    .compact .line{line-height:1.32}
+    bdi{white-space:pre-wrap}
+    .paper{position:fixed;left:0;width:100%;overflow:hidden;z-index:-1}
+    .paper img{display:block;position:absolute;left:0;width:100%;height:auto}
+    .top{top:0;height:30mm}.top img{top:-7mm}
+    .bottom{bottom:0;height:45mm}.bottom img{bottom:0}
+    ${phone?`
+    @page{size:360px 850px}
+    body{width:360px;font-size:16px;line-height:1.45}
+    table{width:326px}thead td{height:70px}tfoot td{height:90px}
+    .top{height:66px}.top img{width:470px;left:-55px;top:-20px}
+    .bottom{height:84px}
+    `:''}
+   table{width:${phone?'320px':'164mm'}}
+   header{padding-bottom:${phone?'21px':'6mm'}}
+   h1,h2,h3{margin:0;text-decoration:none;line-height:1.25}
+   h1{font-size:${phone?'26px':'22pt'};font-weight:850;letter-spacing:-.025em}
+   header div{font-size:${phone?'14px':'11.5pt'};color:#514b50;margin-top:5px}
+   header small{display:block;color:#a0354d;font-size:${phone?'13px':'10.5pt'};font-weight:700;margin-bottom:4px}
+   section{padding:0;margin-top:${phone?'17px':'3.8mm'}}
+   h3{font-size:${phone?'18px':'14.5pt'};font-weight:800;color:#201d21;margin-bottom:3px}
+   h3 bdi{display:inline-block;margin-left:10px;font:700 .93em Latin,sans-serif;color:#96344b}
+   .line{font-size:${phone?'15px':'11.5pt'};color:#373337;font-weight:450;line-height:1.53}
+  </style><div class="paper top"><img alt="" src="data:image/png;base64,${paper}"></div>
+  <div class="paper bottom"><img alt="" src="data:image/png;base64,${paper}"></div>
+  <table><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr><td>
+  <header>${opts.times!==false&&items.some(s=>s.start)?'<small>זמנים משוערים</small>':''}
+  <h1>${internal?'לו״ז מוזיקלי · מסמך פנימי ל־DJ':'לו״ז מוזיקלי לאירוע'}</h1>
+  <div>${join([event.kind,couple,event.date?.split('-').reverse().join('.'),event.venue])}</div></header>
+  ${rows}${extra}</td></tr></tbody></table></html>`;
 }
 let busy=false;
 export async function musicPDF(event,plan,options){
@@ -92,7 +93,17 @@ export async function musicPDF(event,plan,options){
     const page=await browser.newPage({offline:true,javaScriptEnabled:false});
     await page.setContent(await markup(event,plan,options));
     await page.evaluate(()=>document.fonts.ready);
-    return await page.pdf({format:'A4',preferCSSPageSize:true,printBackground:true,displayHeaderFooter:options?.internal===true,
-      headerTemplate:'<span></span>',footerTemplate:'<div style="width:100%;text-align:center;font:10px Arial" dir="rtl">DJ TAMANO · רזיאל 1, נתניה · 054-7619626 · WhatsApp 050-7847999 &nbsp; | &nbsp; <span class="pageNumber"></span> / <span class="totalPages"></span></div>'});
+    if(options?.phone!==true){
+      await page.evaluate(()=>{
+        if(document.querySelector('table').getBoundingClientRect().height>1120)document.body.classList.add('compact');
+      });
+    }
+    if(options?.phone===true){
+      // Fit ordinary schedules to a single scrollable page, paginate very long ones.
+      const height=await page.evaluate(()=>Math.ceil(document.querySelector('table').getBoundingClientRect().height)+4);
+      const pageHeight=Math.min(1500,Math.max(420,height));
+      await page.evaluate(h=>document.styleSheets[0].insertRule(`@page{size:360px ${h}px;margin:0}`,document.styleSheets[0].cssRules.length),pageHeight);
+    }
+    return await page.pdf({format:'A4',preferCSSPageSize:true,printBackground:true});
   }finally{busy=false;await browser?.close()}
 }

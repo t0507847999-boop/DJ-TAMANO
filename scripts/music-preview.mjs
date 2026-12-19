@@ -2,7 +2,7 @@
 import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
-import {chromium} from 'playwright-core';
+import {chromium,webkit,devices} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {createMusic} from '../music-server.mjs';
 import {stage,fresh,build,presets} from '../admin/music-model.mjs';
@@ -60,8 +60,9 @@ const origin='http://127.0.0.1:'+server.address().port;
 let pushes=0;
 music=createMusic({origin,service,redis:async()=>1,signaturePush:{music:async()=>pushes++},HttpError:ErrorHTTP,readJson:async req=>{let s='';for await(const chunk of req)s+=chunk;return JSON.parse(s)}});
 if(process.platform==='win32')process.env.TAMANO_QUOTE_CHROMIUM='C:/Program Files/Google/Chrome/Application/chrome.exe';
-const browser=await chromium.launch({executablePath:process.env.TAMANO_QUOTE_CHROMIUM});
-const context=await browser.newContext({viewport:{width:1440,height:1000}});
+const iphone=process.argv.includes('--iphone');
+const browser=iphone?await webkit.launch():await chromium.launch({executablePath:process.env.TAMANO_QUOTE_CHROMIUM});
+const context=await browser.newContext({...(iphone?devices['iPhone 13']: {viewport:{width:1440,height:1000}}),locale:'he-IL'});
 await context.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
 const p=await context.newPage();
 p.setDefaultTimeout(5200);
@@ -71,6 +72,42 @@ const op=k=>p.locator('[data-op="'+k+'"]:visible').first().click();
 const shot=async(name,page=p)=>{await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(220);await save(name+'.png',await page.screenshot())};
 const first='music/'+events[0].id;
 preview:try{
+ if(process.argv.includes('--documents')){
+   for(const phone of [true,false]){
+     for(const internal of [true,false]){
+       await save((internal?'dj':'client')+(phone?'-mobile':'')+'.pdf',await musicPDF(events[0],plan,{phone,internal}));
+     }
+   }
+   break preview;
+ }
+ if(iphone||process.argv.includes('--layout')){
+   const checkWidth=async()=>{
+     const overflow=await p.evaluate(()=>[...document.querySelectorAll('.mstage input,.mstage textarea,.mstep input,.mstep textarea')].filter(el=>{
+       const rect=el.getBoundingClientRect(),panel=el.closest('.panel').getBoundingClientRect();
+       return rect.width&&(rect.left<panel.left-1||rect.right>panel.right+1)
+     }).map(el=>el.name));
+     assert.deepEqual(overflow,[]);
+     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   };
+   const capture=async(name,selector)=>{
+     await p.locator(selector).first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+     await p.waitForTimeout(400);await checkWidth();
+     await save((iphone?'iphone-':'desktop-')+name+'.png',await p.screenshot({scale:'css'}));
+   };
+   await go('music/'+events[2].id,'.mwizard');
+   await p.check('[name=s14]');await p.uncheck('[name=s14]');
+   await capture('wizard','[name=s2-title]');
+   await go(first,'.mstage');
+   await p.locator('.mstage summary').first().click();
+   await capture('editor','.mstage[open]');
+   await op('pdf');
+   assert.equal(await p.inputValue('[name=layout]'),iphone?'phone':'a4');
+   await capture('export','[name=layout]');
+   for(const width of [320,375,390,430,768,1440]){
+     await p.setViewportSize({width,height:844});await checkWidth();
+   }
+   console.log('PASS responsive layout');break preview;
+ }
  await go('music','.mrow');await shot('overview');
  await p.setViewportSize({width:375,height:812});await shot('mobile-overview');
  await p.setViewportSize({width:1440,height:1000});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {build,stage,valid,timeline,publicView,delay,entrances,presets,validLink} from '../admin/music-model.mjs';
+import {build,stage,valid,timeline,timing,publicView,delay,entrances,presets,validLink} from '../admin/music-model.mjs';
 import {markup} from '../music-pdf.mjs';
 
 const event={names:'דוגמה',date:'2030-04-11',start:'23:40',kind:'חתונה',venue:'אולם',total:1234};
@@ -35,6 +35,22 @@ test('wedding template uses event time, separate editable cues and client metada
  assert.deepEqual(rows.slice(2,6).map(s=>s.name),['כניסת חתן + הורים','כניסת כלה + הורים','קידושין','שבירת כוס']);
  rows.find(s=>s.name==='שיר קבה').songs[0].title='Example song';
  const html=await markup({...event,names:'נועה ואיתי',start:'19:00'},p);
- for(const value of ['נועה💞איתי','11.04.2030','Example song','שיר סלואו'])assert(html.includes(value));
+ for(const value of ['נועה💞איתי','11.04.2030','Example song','שיר סלואו','20:30–21:00','21:45–22:20'])assert(html.includes(value));
  assert.equal(create('',{preset:'חתונה',eventStart:'20:00'}).stages[1].start,'21:30');
+});
+
+test('legacy song fields stay intact and private across midnight',async()=>{
+ const p=create();
+ p.stages=[stage('first'),stage('pause'),stage('last')];
+ Object.assign(p.stages[0].songs[0],{title:'Song',artist:'Artist',mix:'HiddenMix',url:'https://youtu.be/private',cue:'03:22',out:'04:55'});
+ p.stages[0].minutes=45;
+ p.stages[2].start='01:00';
+ const original=structuredClone(p),rows=timeline(p,event.start);
+ assert.deepEqual(rows.map(timing),['23:40','00:25','01:00']);
+ assert.equal(rows[2].day,1);
+ for(const output of [JSON.stringify(publicView(event,p)),await markup(event,p,{links:true}),await markup(event,p,{internal:true,links:true})]){
+   assert(!/HiddenMix|youtu\.be|03:22|04:55|\(\+\d+\)|45 דקות/.test(output));
+   assert(output.includes('Song')&&output.includes('01:00'));
+ }
+ assert.deepEqual(original,p);
 });

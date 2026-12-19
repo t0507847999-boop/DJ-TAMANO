@@ -1,4 +1,4 @@
-import {timeline,timing,esc,songText,delay,validLink} from './music-model.mjs';
+import {timeline,timing,esc,songText,delay} from './music-model.mjs';
 export async function startLive(root,event,plan,locked,save,close,offline=false){
   const active=()=>timeline(plan,event.start);
   const live=plan.live;
@@ -7,7 +7,6 @@ export async function startLive(root,event,plan,locked,save,close,offline=false)
   if(!initial.some(s=>s.id===live.id)){live.id=initial[0].id;live.since=Date.now()}
   let wake,disposed=false,clock,dirty=false,sequence=0;
   const sync=()=>root.querySelector('[data-sync]');
-  const link=t=>t.url&&validLink(t.url)?`<a class="quiet" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">פתיחת שיר ↗</a>`:'';
   const report=()=>{if(sync())sync().textContent=offline?'עותק מקומי · ללא סנכרון':!navigator.onLine?'אין חיבור · השינויים בהמתנה':dirty?'ממתין לסנכרון':'מסונכרן'};
   async function persist(){
     const at=++sequence;dirty=true;report();
@@ -21,7 +20,7 @@ export async function startLive(root,event,plan,locked,save,close,offline=false)
   function tick(){
     const now=Date.now(),elapsed=Math.max(0,Math.floor((now-live.since)/1000));
     if(!root.isConnected)return;
-    root.querySelector('time').textContent=new Date(now).toLocaleTimeString('he-IL');
+    root.querySelector('time').textContent=new Date(now).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
     root.querySelector('[data-elapsed]').textContent=Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
   }
   function draw(){
@@ -29,11 +28,10 @@ export async function startLive(root,event,plan,locked,save,close,offline=false)
     root.innerHTML=`<div class="mlive" dir="rtl">
       <div class="mbar"><strong>${esc(event.names)}</strong><time dir="ltr"></time><span data-sync role="status"></span>
       <button data-act="retry">סנכרון</button><button data-act="full">מסך מלא</button><button data-act="close">יציאה</button></div>
-      <p>${index+1} / ${stages.length} · ${esc(timing(s))} · עברו <bdi data-elapsed></bdi> ${s.minutes!==''?'מתוך '+s.minutes+' דקות':''}</p>
+      <p>${index+1} / ${stages.length}${s.start?' · '+esc(timing(s)):''} · עברו <bdi data-elapsed></bdi></p>
       <h1>${esc(s.name)} ${live.done[s.id]==='done'?'✓':live.done[s.id]?'דולג':''}</h1>
-      ${s.songs.map(t=>`<h2>${esc([t.title,t.artist,t.mix].filter(Boolean).join(' · '))} ${t.must?'★':''}
-        ${t.cue?'<mark>'+esc(t.cue)+'</mark>':''} ${t.out?'עד '+esc(t.out):''} ${link(t)}</h2>`).join('')}
-      <p>${esc([s.dance,...s.styles,s.custom,s.notes].filter(Boolean).join(' · '))}</p>
+      ${s.songs.map(songText).filter(Boolean).map(t=>'<h2>'+esc(t)+'</h2>').join('')}
+      <p>${esc([...s.styles,s.custom,s.notes].filter(Boolean).join(' · '))}</p>
       <p>הבא · ${esc(next?.name||'סוף האירוע')} — ${esc(next?.songs.map(songText).filter(Boolean).join(' / '))}</p>
       <div class="mbar"><button data-act="prev" ${index?'':'disabled'}>השלב הקודם</button>
       <button data-act="next" ${next?'':'disabled'}>השלב הבא</button>

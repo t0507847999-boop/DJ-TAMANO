@@ -76,13 +76,14 @@ export function build({preset,eventStart,chosen,entry,slow,position,rounds,mode,
 const min=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
 export const clock=n=>[Math.floor(n/60)%24,n%60].map(x=>String(x).padStart(2,'0')).join(':');
 export function timeline(plan,start){
-  let cursor=start?min(start):null;
+  let cursor=start?min(start):null,last=cursor;
   const absolute=(time,base)=>{
     const t=min(time);
     return t+(base==null?0:Math.max(0,Math.ceil((base-t)/1440))*1440);
   };
   return plan.stages.filter(s=>s.enabled).map(s=>{
-    const from=s.start?absolute(s.start,cursor):plan.auto?cursor:null;
+    const from=s.start?absolute(s.start,cursor??last):plan.auto&&!s.explicitTime?cursor:null;
+    if(from!=null)last=from;
     const to=s.end?absolute(s.end,from??cursor):from!=null&&s.minutes!==''?from+Number(s.minutes):null;
     // A range heading contains the following untimed cues.
     cursor=s.block===true?null:to;
@@ -119,11 +120,11 @@ export function valid(plan){
 export function publicView(event,plan){
   const {names,kind,date,venue,start,end}=event;
   return {event:{names,kind,date,venue,start,end},stages:timeline(plan,start).map(
-    ({id,name,start,end,day,endDay,minutes,styles,custom,notes,dance,pending,songs})=>({
-      id,name,start,end,day,endDay,minutes,styles,custom,notes,dance,pending,
-      songs:songs.map(({title,artist,mix,cue,out,url,must})=>({title,artist,mix,cue,out,url,must}))
+    ({id,name,start,styles,custom,notes,songs})=>({
+      id,name,start,styles,custom,notes,
+      songs:songs.map(({title,artist})=>({title,artist})).filter(t=>songText(t))
     }))};
 }
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export const timing=s=>[s.start&&s.start+(s.day?' (+'+s.day+')':''),s.end&&s.end+(s.endDay?' (+'+s.endDay+')':'')].filter(Boolean).join(' – ');
-export const songText=t=>[t.title,t.artist,t.mix,t.cue&&'כניסה '+t.cue,t.out&&'יציאה '+t.out,t.must&&'חובה'].filter(Boolean).join(' · ');
+export const timing=s=>s.start||'';
+export const songText=t=>[t.title,t.artist].map(v=>v?.trim()).filter(Boolean).join(' · ');

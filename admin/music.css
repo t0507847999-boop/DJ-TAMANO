@@ -68,3 +68,27 @@
 .music .mfold :is(label,input,select,textarea){min-width:0;max-width:100%}
 @media(max-width:480px){.music .mfold fieldset.mfields{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.music .mfold{transition:none}}
+
+.music :is(.mwizard,.mplan,.mstages,.msteps,.mstep,.mfold,.mstage,.mfields,[data-config]){min-inline-size:0;max-inline-size:100%;box-sizing:border-box}
+.music :is(.mwizard,.mplan,.mstages,.mfold,[data-config]){grid-template-columns:minmax(0,1fr)}
+.music :is(.mwizard,.mplan) :is(input,textarea,select,fieldset,label,button){box-sizing:border-box;max-inline-size:100%;min-inline-size:0}
+.music :is(.mwizard,.mplan) input[type=time]{appearance:none;display:block;width:100%;height:44px;text-align:right}
+.music input[type=time]::-webkit-date-and-time-value{text-align:right;margin:0}
+.music .mstage.inactive>:not(summary):not(.mbar){display:none}
+.music .mstage .mfields,.music .mstep .mfields{gap:10px;margin:8px 0}
+.music .mstage fieldset[data-song]{border:0;padding:0}
+.music .mstage[open]{padding-block:8px 12px}
+.music .mstage summary [data-time]:empty{display:none}
+.music .mstage details[open]>summary,.music .mstage[open]>summary{margin-bottom:5px}
+.music .mstage .mbar{gap:6px}
+.music .mstage textarea,.music .mstep textarea{min-height:60px}
+@media(max-width:600px){
+ .music :is(.mwizard,.mstage).panel{padding-inline:12px}
+ .music .mstage .mfields,.music .mfold fieldset.mfields{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .music .mfields label:has(textarea),.music .mfold label:has(input[type=time]),.music .mfold label:has(input[name$="-custom"]){grid-column:1/-1}
+ .music .mstage .mbar button{padding-inline:9px;font-size:.9rem}
+ .music .mstage summary bdi{display:inline;margin-inline:4px}
+ .music .mstage .mbar .mcheck{flex-basis:100%}
+ .music .mstep .mcheck{padding-block:0}
+ .music .mstage .mfields:has([name=name]){grid-template-columns:minmax(0,1fr) minmax(96px,38%)}
+}

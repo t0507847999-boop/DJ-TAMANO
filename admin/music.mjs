@@ -66,7 +66,7 @@ export async function mountMusic(app,page,id,data){
     clearTimeout(timer);
     return enqueue(async()=>{
       if(!dirty)return;
-      if(!valid(plan))throw Error('בדקו משך, קישורי YouTube או Spotify ונקודות שיר בתבנית 01:30.');
+      if(!valid(plan))throw Error('בדקו את פרטי השלבים והשעות בלו״ז.');
       const snapshot=structuredClone(plan);
       note('שומר…');
       const saved=await api({id:row.id,version:row.version,action:'save',content:snapshot});
@@ -143,7 +143,11 @@ export async function mountMusic(app,page,id,data){
   const head=()=>`<a href="#music">כל לוחות הזמנים ←</a><div class="mbar"><div><h2>${h(event.names)}</h2>${meta(event)}</div>
     ${badge(row)}<strong data-save role="status"></strong></div>`;
   let readStages;
-  const isRound=s=>s.name.startsWith('סבב ריקודים');
+  const fieldsFor=name=>{
+    const style=name.startsWith('סבב ריקודים')||['קבלת פנים','אפטר פארטי','הפסקת אוכל'].includes(name);
+    const track=!style&&!['קידושין','ברכות ונאומים','הקרנת סרטון','הופעת אמן','חופה – כניסות'].includes(name);
+    return {style,track};
+  };
   function wizard(){
     const base=event.kind==='אירוע חברה'?'אירוע עסקי':Object.hasOwn(presets,event.kind)?event.kind:'תבנית ריקה';
     root.innerHTML=head()+`<form class="panel mwizard"><h2>01 · בחירת תבנית</h2>
@@ -175,17 +179,13 @@ export async function mountMusic(app,page,id,data){
       function card(s,key,on){
         const el=document.createElement('div');
         el.className='mstep';
-        const round=isRound(s);
-        const music=round||['קבלת פנים','אפטר פארטי','הפסקת אוכל'].includes(s.name);
-        const track=!music&&!['קידושין','ברכות ונאומים','הקרנת סרטון','הופעת אמן','חופה – כניסות'].includes(s.name);
+        const {style,track}=fieldsFor(s.name);
         const field=(name,label,type='text',extra='')=>input(key+'-'+name,label,s[name]??'',type,extra);
         el.innerHTML=check(key,s.name,on)+`<div class="mfold" id="fields-${key}"><div>
           <fieldset class="mfields" aria-label="${h(s.name)}">
-          ${field('start','שעת התחלה','time')}${field('end','שעת סיום','time')}
-          ${!s.block?field('minutes','משך בדקות','number','min="0" max="1440"'):''}
-          ${round?select(key+'-dance','סוג ריקודים',danceTypes,s.dance):''}
-          ${music?field('custom','סגנון מוזיקלי'):''}
-          ${track?field('title','שם השיר')+field('artist','אמן')+field('mix','גרסה או רמיקס')+field('cue','כניסה בשיר','text','dir="ltr" placeholder="00:00" pattern="[0-9]{1,4}:[0-5][0-9]"'):''}
+          ${input(key+'-start','שעה',s.start||(s.name===names[0]?event.start:''),'time','dir="ltr"')}
+          ${style?field('custom','סגנונות מוזיקליים'):''}
+          ${track?field('title','שם השיר')+field('artist','שם האמן'):''}
           ${area(key+'-notes','הערות',s.notes)}
           </fieldset></div></div>`;
         const box=el.querySelector('input'),fold=el.querySelector('.mfold');
@@ -231,11 +231,9 @@ export async function mountMusic(app,page,id,data){
           const next=draft.stages.slice(index+1).find(n=>cards.has(n.name));
           if(next)list.insertBefore(c.el,cards.get(next.name).el);
         }
-        if(b.mode)list.querySelectorAll('select').forEach(el=>{if(!el.value)el.value=b.mode});
       }
       config.onchange=e=>{
         const name=e.target.name;
-        if(name==='mode')list.querySelectorAll('select').forEach(s=>s.value=e.target.value);
         if(/^(s[0-9]+|entry|parents|children|rounds|mode|slow|special|position)$/.test(name))configure(name);
       };
       readStages=(data,b)=>{
@@ -244,11 +242,11 @@ export async function mountMusic(app,page,id,data){
           const c=cards.get(s.name);
           if(!c)return true;
           if(!c.box.checked)return false;
-          for(const name of ['start','end','minutes','dance','custom','notes','title','artist','mix','cue']){
+          for(const name of ['start','custom','notes','title','artist']){
             const v=b[c.key+'-'+name];
             if(v===undefined)continue;
-            if(['title','artist','mix','cue'].includes(name))s.songs[0][name]=v;
-            else s[name]=name==='minutes'&&v!==''?Number(v):v;
+            if(['title','artist'].includes(name))s.songs[0][name]=v;
+            else s[name]=v;
           }
           return true;
         });
@@ -259,26 +257,24 @@ export async function mountMusic(app,page,id,data){
     setup(base);root.querySelector('[name=preset]').onchange=e=>setup(e.target.value);
   }
   function stageHtml(s,i,t){
-    return `<details class="panel mstage" data-stage="${i}">
+    const {track,style}=fieldsFor(s.name);
+    const hasSong=s.songs.some(t=>t.title||t.artist);
+    return `<details class="panel mstage${s.enabled?'':' inactive'}" data-stage="${i}">
       <summary><span class="mhandle" draggable="true" title="גרירה לשינוי סדר">⠿</span>
       <small>${String(i+1).padStart(2,'0')}</small> <strong>${h(s.name)}</strong>
-      <bdi data-time>${s.enabled?h(t&&timing(t)):'מוסתר'}</bdi> ${s.pending?' · טרם נקבע':''}</summary>
-      <div class="mbar">${check('enabled','שלב פעיל',s.enabled)}${check('pending','טרם נקבע',s.pending)}
+      <bdi data-time>${s.enabled?h(t&&timing(t)):'מוסתר'}</bdi> </summary>
+      <div class="mbar">${check('enabled','שלב פעיל',s.enabled)}
       ${button('up','העלאה ↑')}${button('down','הורדה ↓')}${button('copy','שכפול')}${button('remove','מחיקה')}</div>
       <div class="mfields">${input('name','שם השלב',s.name)}
-      ${input('start','התחלה ידנית',s.start,'time')}${input('end','סיום ידני',s.end,'time')}
-      ${input('minutes','משך בדקות',s.minutes,'number','min="0" max="1440"')}
-      ${select('dance','סוג ריקודים',danceTypes,s.dance)}</div>
-      ${s.songs.map((t,j)=>`<fieldset data-song="${j}"><legend>שיר ${j+1}</legend>
-      <div class="mfields">${input('title','שם השיר',t.title)}${input('artist','אמן',t.artist)}
-      ${input('mix','גרסה או רמיקס',t.mix)}${input('cue','כניסה בשיר',t.cue,'text','dir="ltr" placeholder="00:00"')}
-      ${input('out','יציאה מהשיר',t.out,'text','dir="ltr" placeholder="03:20"')}
-      ${input('url','YouTube או Spotify',t.url,'url','dir="ltr"')}</div>
-      <div class="mbar">${check('must','שיר חובה',t.must)}${button('removeSong','הסרת שיר')}</div></fieldset>`).join('')}
-      ${button('song','＋ הוספת שיר')}
-      <details><summary>סגנונות מוזיקליים · ${s.styles.length}</summary>
+      ${input('start','שעה',t?.start||s.start,'time','dir="ltr"')}</div>
+      ${track||hasSong?`${s.songs.map((t,j)=>`<fieldset data-song="${j}" class="mfields">
+      ${input('title','שם השיר',t.title)}${input('artist','שם האמן',t.artist)}
+      ${s.songs.length>1?button('removeSong','הסרת שיר'):''}</fieldset>`).join('')}
+      ${button('song','＋ הוספת שיר')}`:''}
+      ${style||s.styles.length||s.custom?`<details><summary>סגנונות מוזיקליים</summary>
       <div class="mchecks">${styles.map((n,j)=>check('genre'+j,n,s.styles.includes(n))).join('')}</div>
-      ${input('custom','סגנון נוסף',s.custom)}</details>${area('notes','הנחיות שיוצגו ללקוח',s.notes)}
+      ${input('custom','סגנון נוסף',s.custom)}</details>`:''}
+      ${area('notes','הערות והנחיות מיוחדות',s.notes)}
     </details>`;
   }
   function edit(open=-1){
@@ -291,9 +287,8 @@ export async function mountMusic(app,page,id,data){
       ${row.inbox.map(x=>`<article class="panel" data-request="${x.id}"><strong>בקשה לאישור · ${h(plan.stages.find(s=>s.id===x.stage_id)?.name||'כללי')}</strong>
         <p>${h(x.message)}</p>${row.locked?'נדרשת פתיחת נעילה':button('approve','אישור',true)+button('reject','דחייה')}</article>`).join('')}
       <fieldset class="mplan" ${row.locked?'disabled':''}><div class="mbar">
-      ${select('status','סטטוס',choices(statuses).slice(1),plan.status)}${check('auto','חישוב שעות אוטומטי',plan.auto)}
+      ${select('status','סטטוס',choices(statuses).slice(1),plan.status)}
       ${button('undo','ביטול שינוי')}${button('save','שמירה')}</div>
-      <p>שעות ידניות קודמות לחישוב לפי משך. ‎+1 מציין את היום הבא.</p>
       <details class="panel"><summary>העדפות מוזיקליות והערות פנימיות</summary><div class="mfields">
       ${Object.entries(preferences).map(([k,label])=>area('pref-'+k,label,plan.prefs[k])).join('')}</div></details>
       <div class="mstages">${plan.stages.map((s,i)=>stageHtml(s,i,times.get(s.id))).join('')}</div>
@@ -309,17 +304,23 @@ export async function mountMusic(app,page,id,data){
       remember();
       const val=el.type==='checkbox'?el.checked:el.type==='number'&&el.value!==''?Number(el.value):el.value;
       if(k==='status')plan.status=Number(val);
-      else if(k==='auto')plan.auto=val;
       else if(k.startsWith('pref-'))plan.prefs[k.slice(5)]=val;
       else{
         const box=el.closest('[data-stage]'),s=plan.stages[box.dataset.stage],track=el.closest('[data-song]');
         if(track)s.songs[track.dataset.song][k]=val;
         else if(k.startsWith('genre'))s.styles=styles.filter((_,j)=>box.querySelector('[name=genre'+j+']').checked);
         else s[k]=val;
+        if(k==='start')s.explicitTime=true;
+        if(k==='enabled')box.classList.toggle('inactive',!val);
         if(k==='name')box.querySelector('summary strong').textContent=val;
       }
       const updated=new Map(timeline(plan,event.start).map(t=>[t.id,timing(t)]));
-      editor.querySelectorAll('[data-stage]').forEach((box,i)=>box.querySelector('[data-time]').textContent=updated.get(plan.stages[i].id)??'מוסתר');
+      editor.querySelectorAll('[data-stage]').forEach((box,i)=>{
+        const time=updated.get(plan.stages[i].id);
+        box.querySelector('[data-time]').textContent=time??'מוסתר';
+        const input=box.querySelector('[name=start]');
+        if(input!==el&&time!==undefined)input.value=time;
+      });
       change();
     };
     editor.ondragstart=e=>{if(e.target.matches('.mhandle'))e.dataTransfer.setData('text/plain',e.target.closest('[data-stage]').dataset.stage)};
@@ -345,7 +346,8 @@ export async function mountMusic(app,page,id,data){
   function pdf(){
     output().innerHTML=`<section class="panel"><h2>ייצוא ל־PDF</h2>
       ${select('audience','סוג מסמך',[['client','מסמך ללקוח'],['dj','פנימי ל־DJ']])}
-      <div class="mchecks">${Object.entries({times:'שעות',duration:'משך',songs:'שירים',styles:'סגנונות',notes:'הערות',links:'קישורים'}).map(([k,v])=>check(k,v,k!=='links')).join('')}</div>
+      ${select('layout','התאמה למסך',[['phone','טלפון · קריאה בגלילה'],['a4','מחשב והדפסה · A4']],matchMedia('(max-width: 767px)').matches?'phone':'a4')}
+      <div class="mchecks">${Object.entries({times:'שעות',songs:'שירים',styles:'סגנונות',notes:'הערות'}).map(([k,v])=>check(k,v,true)).join('')}</div>
       <h3>שלבים להדפסה</h3><div class="mchecks">${plan.stages.filter(s=>s.enabled).map(s=>check('pdf-'+s.id,s.name,true)).join('')}</div>
       <div class="mbar">${button('preview','תצוגה מקדימה',true)}${button('download','הורדה')}${button('archive','שמירה בכרטיס האירוע')}${button('print','הדפסה')}${button('sendPDF','שיתוף PDF')}</div>
       <div data-preview></div></section>`;
@@ -355,11 +357,11 @@ export async function mountMusic(app,page,id,data){
     const find=k=>output().querySelector('[name="'+k+'"]');
     const internal=find('audience').value==='dj';
     if(op==='sendPDF'&&internal&&!confirm('המסמך כולל הערות פנימיות. לשתף בכל זאת?'))return;
-    const options={internal,ids:plan.stages.filter(s=>s.enabled&&find('pdf-'+s.id).checked).map(s=>s.id)};
-    for(const k of ['times','duration','songs','styles','notes','links'])options[k]=find(k).checked;
+    const options={internal,phone:op!=='print'&&find('layout').value==='phone',ids:plan.stages.filter(s=>s.enabled&&find('pdf-'+s.id).checked).map(s=>s.id)};
+    for(const k of ['times','songs','styles','notes'])options[k]=find(k).checked;
     note('מכין מסמך…');
     const response=await request('music',{action:'pdf',id:row.id,version:row.version,options,archive:op==='archive'});
-    const blob=await response.blob(),name=[event.kind,event.names,event.date,internal?'DJ':'לקוח'].join(' - ').replace(/[\\/:*?"<>|]/g,'')+'.pdf';
+    const blob=await response.blob(),name=[event.kind,event.names,event.date,internal?'DJ':'לקוח',options.phone?'מובייל':'A4'].join(' - ').replace(/[\\/:*?"<>|]/g,'')+'.pdf';
     note('המסמך מוכן');
     if(op==='archive'){row.files=(await api()).plans.find(p=>p.id===row.id).files;edit();note('נשמר בהיסטוריה');return}
     if(op==='download')return download(blob,name);
