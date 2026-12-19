@@ -32,6 +32,14 @@
       heroSound.setAttribute('aria-label', on ? 'השתקת סאונד מהרחבה' : 'הפעלת סאונד מהרחבה');
       if (soundLabel) soundLabel.textContent = on ? 'השתק' : 'סאונד';
     };
+    const muteSilently = () => {
+      if (!heroVideo.muted) {
+        heroVideo.muted = true;
+        syncSoundUi();
+      }
+      if (heroVideo.paused) heroVideo.play().catch(() => {});
+    };
+
     heroSound.addEventListener('click', () => {
       heroVideo.muted = !heroVideo.muted;
       if (!heroVideo.muted) {
@@ -40,6 +48,30 @@
       }
       syncSoundUi();
     });
+    heroVideo.addEventListener('volumechange', syncSoundUi);
+
+    if ('IntersectionObserver' in window) {
+      const heroVideoObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting || entry.intersectionRatio < 0.3) {
+              muteSilently();
+            }
+          }
+        },
+        { threshold: 0.3 }
+      );
+      heroVideoObserver.observe(heroVideo);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        muteSilently();
+      } else if (heroVideo.paused && heroVideo.muted) {
+        heroVideo.play().catch(() => {});
+      }
+    });
+
     const tryAutoplay = () => {
       if (heroVideo.paused && heroVideo.muted) heroVideo.play().catch(() => {});
     };
