@@ -181,6 +181,69 @@ em { font-style: normal; color: var(--red); }
 .line > span { display: block; will-change: transform; }
 
 /* =========================================================
+   ENTER OVERLAY
+   ========================================================= */
+html.enter-open, html.enter-open body { overflow: hidden; }
+.enter {
+  position: fixed;
+  inset: 0;
+  z-index: 410;
+  display: grid;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) var(--pad) max(24px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 34, 51, .16) 0%, rgba(7, 7, 7, .94) 52%, #050505 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .35s var(--ease), visibility .35s var(--ease);
+}
+.enter.is-leaving {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.enter__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(24px, 4.5vh, 42px);
+  text-align: center;
+  max-inline-size: 520px;
+  inline-size: 100%;
+}
+.enter__logo {
+  inline-size: min(440px, 78vw);
+  block-size: auto;
+  filter: drop-shadow(0 12px 40px rgba(255, 34, 51, .35));
+}
+.enter__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.enter__cta {
+  min-inline-size: min(240px, 76vw);
+  box-shadow: 0 14px 46px -8px var(--red-glow);
+}
+.enter__mute {
+  padding: 8px 14px;
+  font-size: .92rem;
+  font-weight: 500;
+  color: var(--muted);
+  border-block-end: 1px solid transparent;
+  transition: color .25s var(--ease), border-color .25s var(--ease);
+}
+.enter__mute:hover,
+.enter__mute:focus-visible {
+  color: var(--ink);
+  border-block-end-color: rgba(243, 239, 232, .35);
+}
+
+/* =========================================================
    LOADER
    ========================================================= */
 .loader { display: none; }

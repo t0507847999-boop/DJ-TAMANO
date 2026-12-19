@@ -46,9 +46,15 @@
     a.href = 'https://wa.me/972547619626?text=' + encodeURIComponent(WA_TEXT);
   });
 
-  /* ---------- hero video sound toggle ---------- */
+  /* ---------- enter overlay & hero video sound toggle ---------- */
+  const enterOverlay = $('#enter-overlay');
+  const enterSoundBtn = $('#enter-sound');
+  const enterMutedBtn = $('#enter-muted');
   const heroVideo = $('#hero-video');
   const heroSound = $('#hero-sound');
+  let overlayActive = Boolean(enterOverlay);
+  let onOverlayDismissed = null;
+
   if (heroVideo && heroSound) {
     const soundLabel = $('.hero__sound-label', heroSound);
     let visible = true;
@@ -79,7 +85,7 @@
     };
 
     function unlockOnInteraction(e) {
-      if (e?.target?.closest?.('#hero-sound')) return;
+      if (overlayActive || e?.target?.closest?.('#hero-sound')) return;
       removeUnlockListeners();
       awaitingUnlock = false;
       if (userMuted || !visible || document.hidden) {
@@ -94,14 +100,14 @@
     }
 
     const bindUnlockListeners = () => {
-      if (unlockBound || userMuted) return;
+      if (unlockBound || userMuted || overlayActive) return;
       unlockBound = true;
       document.addEventListener('click', unlockOnInteraction, { once: true });
       document.addEventListener('touchstart', unlockOnInteraction, { once: true, passive: true });
     };
 
     const attemptUnmutedPlay = () => {
-      if (userMuted || !visible || document.hidden) return;
+      if (overlayActive || userMuted || !visible || document.hidden) return;
       loadVideo();
       heroVideo.muted = false;
       heroVideo.volume = 1;
@@ -112,7 +118,7 @@
           removeUnlockListeners();
           syncSoundUi();
         }).catch(() => {
-          if (userMuted) return;
+          if (userMuted || overlayActive) return;
           awaitingUnlock = true;
           bindUnlockListeners();
           // Keep background dance-floor video moving silently until the first user gesture unlocks audio.
@@ -124,7 +130,51 @@
       syncSoundUi();
     };
 
+    const dismissEnterOverlay = (withSound) => {
+      if (!enterOverlay || !overlayActive) return;
+      overlayActive = false;
+      removeUnlockListeners();
+      awaitingUnlock = false;
+      root.classList.remove('enter-open');
+      enterOverlay.classList.add('is-leaving');
+      setTimeout(() => enterOverlay.remove(), 380);
+      onOverlayDismissed?.();
+
+      loadVideo();
+      if (withSound) {
+        userMuted = false;
+        heroVideo.muted = false;
+        heroVideo.volume = 1;
+        heroVideo.play().catch(() => {
+          heroVideo.muted = true;
+          userMuted = true;
+          syncSoundUi();
+        });
+      } else {
+        userMuted = true;
+        heroVideo.muted = true;
+        if (!reduce && !navigator.connection?.saveData) {
+          heroVideo.play().catch(() => {});
+        }
+      }
+      syncSoundUi();
+    };
+
+    if (enterSoundBtn) {
+      enterSoundBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dismissEnterOverlay(true);
+      });
+    }
+    if (enterMutedBtn) {
+      enterMutedBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dismissEnterOverlay(false);
+      });
+    }
+
     const syncPlayback = () => {
+      if (overlayActive) return;
       if (!visible || document.hidden) {
         heroVideo.muted = true;
         if (document.hidden) heroVideo.pause();
@@ -171,7 +221,15 @@
       }, { threshold: 0.3 }).observe(heroVideo);
     }
 
-    if (!navigator.connection?.saveData && !reduce) {
+    if (overlayActive) {
+      // Pre-buffer muted video behind the overlay so clicking "כניסה לאתר" plays audio instantly.
+      if (!navigator.connection?.saveData && !reduce) {
+        loadVideo();
+        heroVideo.muted = true;
+        heroVideo.play().catch(() => {});
+      }
+      syncSoundUi();
+    } else if (!navigator.connection?.saveData && !reduce) {
       attemptUnmutedPlay();
     } else {
       syncSoundUi();
@@ -192,6 +250,10 @@
       lenis.on('scroll', ScrollTrigger.update);
       gsap.ticker.add((t) => lenis.raf(t * 1000));
       gsap.ticker.lagSmoothing(0);
+      if (overlayActive) {
+        lenis.stop();
+        onOverlayDismissed = () => lenis.start();
+      }
     }
 
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';

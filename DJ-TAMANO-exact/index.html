@@ -68,6 +68,31 @@
 <body>
   <a class="skip" href="#about">דלגו לתוכן</a>
 
+  <noscript>
+    <style>
+      #enter-overlay { display: none !important; }
+    </style>
+  </noscript>
+
+  <!-- ============ ENTER OVERLAY ============ -->
+  <div class="enter" id="enter-overlay" role="dialog" aria-modal="true" aria-label="כניסה לאתר DJ TAMANO">
+    <div class="enter__inner">
+      <img class="enter__logo" src="assets/img/logo.webp" alt="DJ TAMANO — Event &amp; Music Production" width="1400"
+        height="297">
+      <div class="enter__actions">
+        <button class="btn btn--red btn--lg enter__cta" type="button" id="enter-sound" data-cursor="כניסה">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
+              d="M11 5 6 9H2v6h4l5 4V5Zm4.54 3.46a5 5 0 0 1 0 7.08m2.83-9.9a9 9 0 0 1 0 12.72" />
+          </svg>
+          <span>כניסה לאתר</span>
+        </button>
+        <button class="enter__mute" type="button" id="enter-muted">המשך ללא סאונד</button>
+      </div>
+    </div>
+  </div>
+  <script>document.documentElement.classList.add('enter-open');</script>
+
   <!-- ============ LOADER ============ -->
   <div class="loader" aria-hidden="true">
     <img class="loader__logo" src="assets/img/logo.webp" alt="" width="1400" height="297">
