@@ -92,3 +92,11 @@
  .music .mstep .mcheck{padding-block:0}
  .music .mstage .mfields:has([name=name]){grid-template-columns:minmax(0,1fr) minmax(96px,38%)}
 }
+
+.music .printTimes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:12px;align-items:end}
+.music .printTimes label{line-height:1.4;text-wrap:balance}
+.music .printTimes input{appearance:none;box-sizing:border-box;padding:6px 9px;height:44px;font-variant-numeric:tabular-nums}
+@media(max-width:560px){
+ .music .printTimes{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px}
+ .music .printTimes label:last-child:nth-child(odd){grid-column:1/-1}
+}

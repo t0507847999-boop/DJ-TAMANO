@@ -54,3 +54,14 @@ test('legacy song fields stay intact and private across midnight',async()=>{
  }
  assert.deepEqual(original,p);
 });
+
+test('PDF times group wedding cues and are export-only',async()=>{
+ const p=create();p.stages=['קבלת פנים','חופה – כניסות','כניסת חתן','שבירת כוס','כניסה ראשונה לאולם','שיר סלואו','כניסה שנייה','אפטר פארטי'].map(stage);
+ const [a,b,c,d,e,f,g,h]=p.stages;
+ b.start='20:00';c.start='20:10';d.start='20:30';f.start='22:05';
+ const saved=structuredClone(p);
+ const html=await markup({...event,start:'19:00'},p,{phone:true,printTimes:{[b.id]:'21:00',[e.id]:'21:45',[g.id]:'22:25',[h.id]:'00:00'}});
+ for(const v of ['19:00','21:00','21:45','22:25','00:00','כניסת חתן','שבירת כוס','שיר סלואו'])assert(html.includes(v));
+ for(const v of ['20:00','20:10','20:30','22:05'])assert(!html.includes(v));
+ assert.deepEqual(p,saved);
+});

@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
-import {publicView,esc,songText,preferences} from './admin/music-model.mjs';
+import {pdfGroups,publicView,esc,songText,preferences} from './admin/music-model.mjs';
 
 const asset=async name=>(await readFile(new URL('./admin/quote-assets/'+name,import.meta.url))).toString('base64');
 export function filename(e,internal){
@@ -21,22 +21,20 @@ export async function markup(event,plan,opts={}){
   const row=(name,time,details)=>text(name)||time||details?
     `<section><h3>${time?`<bdi dir="ltr">${esc(time)}</bdi>`:''}${esc(text(name))}</h3>${details}</section>`:'';
   const line=value=>value?`<div class="line">${value}</div>`:'';
-  const groups=[];
-  for(const s of items){
-    const time=opts.times!==false&&s.start?[s.start,ranges.get(s.id)].filter(Boolean).join('–'):'';
-    const details=join([
-      ...(opts.songs===false?[]:s.songs.map(songText)),
-      ...(opts.styles===false?[]:[...s.styles,s.custom]),
-      opts.notes===false?'':s.notes
-    ]);
-    const child=wedding&&/^(כניסת |חתן עם|כלה עם|מפזרי |קידושין|שבירת כוס|שיר סלואו|שיר קבה|שיר לפני|סבב ריקודים|ריקודים$|סגנונות מוזיקליים|מוזיקת רקע)/.test(s.name);
-    if(child&&!s.start&&groups.length){
-      groups.at(-1).details+=line([esc(text(s.name)),details].filter(Boolean).join(' · '));
-    }else{
-      groups.push({name:s.name,time,details:line(details)});
-    }
-  }
-  const rows=groups.map(g=>row(g.name,g.time,g.details)).join('');
+  const details=s=>join([
+    ...(opts.songs===false?[]:s.songs.map(songText)),
+    ...(opts.styles===false?[]:[...s.styles,s.custom]),
+    opts.notes===false?'':s.notes
+  ]);
+  const groups=pdfGroups(items,event.kind);
+  const rows=groups.map(({head,children,timed,synthetic,label})=>{
+    const value=opts.printTimes?.[head.id];
+    const start=typeof value==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$|^$/.test(value)?value:head.start;
+    const time=opts.times!==false&&timed&&start?
+      [start,start===head.start&&ranges.get(head.id)].filter(Boolean).join('–'):'';
+    const body=synthetic?'':line(details(head));
+    return row(label||head.name,time,body+children.map(s=>line([esc(text(s.name)),details(s)].filter(Boolean).join(' · '))).join(''));
+  }).join('');
   const extra=internal?Object.entries(preferences).map(([key,label])=>{
     const value=text(plan.prefs[key]);
     return value&&(key!=='private'||opts.notes!==false)?row(label,'',line(join([value]))):'';
@@ -74,11 +72,18 @@ export async function markup(event,plan,opts={}){
    section{padding:0;margin-top:${phone?'17px':'3.8mm'}}
    h3{font-size:${phone?'18px':'14.5pt'};font-weight:800;color:#201d21;margin-bottom:3px}
    h3 bdi{display:inline-block;margin-left:10px;font:700 .93em Latin,sans-serif;color:#96344b}
+   h3 bdi{white-space:nowrap}
+   h3,.line,header div{text-wrap:pretty}
    .line{font-size:${phone?'15px':'11.5pt'};color:#373337;font-weight:450;line-height:1.53}
+   ${phone?`h3{display:flex;gap:8px;align-items:baseline;line-height:1.4}
+   h3 bdi{flex:none;margin:0}
+   .line{line-height:1.6;margin-top:2px}
+   header div{text-wrap:balance}
+   .line bdi{unicode-bidi:isolate}`:''}
   </style><div class="paper top"><img alt="" src="data:image/png;base64,${paper}"></div>
   <div class="paper bottom"><img alt="" src="data:image/png;base64,${paper}"></div>
   <table><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr><td>
-  <header>${opts.times!==false&&items.some(s=>s.start)?'<small>זמנים משוערים</small>':''}
+  <header>${rows.includes('<bdi dir="ltr">')?'<small>זמנים משוערים</small>':''}
   <h1>${internal?'לו״ז מוזיקלי · מסמך פנימי ל־DJ':'לו״ז מוזיקלי לאירוע'}</h1>
   <div>${join([event.kind,couple,event.date?.split('-').reverse().join('.'),event.venue])}</div></header>
   ${rows}${extra}</td></tr></tbody></table></html>`;

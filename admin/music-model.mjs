@@ -128,3 +128,30 @@ export function publicView(event,plan){
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const timing=s=>s.start||'';
 export const songText=t=>[t.title,t.artist].map(v=>v?.trim()).filter(Boolean).join(' · ');
+
+// These groups affect exports only. Keep the source stages and live timeline intact.
+export function pdfGroups(stages,kind){
+  if(!kind?.includes('חתונה'))return stages.map(s=>({head:s,children:[],timed:true}));
+  const groups=[];
+  for(const s of stages){
+    const n=s.name.trim(),prev=groups.at(-1);
+    const ceremony=/^(כניסת (חתן|כלה|הורים|ילדים)|חתן עם|כלה עם|כניסה משותפת|מפזרי |קידושין|שבירת כוס)/.test(n);
+    if(/^חופה/.test(n)&&prev?.ceremony){
+      prev.children.push(s);
+      continue;
+    }
+    if(ceremony&&prev?.ceremony){prev.children.push(s);continue}
+    if(ceremony){
+      groups.push({head:{...s,name:'חופה'},children:[s],ceremony:true,timed:true,synthetic:true});
+      continue;
+    }
+    if(prev&&/^(סלואו|שיר סלואו|שיר קבה|שיר לפני|סבב ריקודים|ריקודים$|סגנונות מוזיקליים|מוזיקת רקע|ריקוד מיוחד)/.test(n)){
+      prev.children.push(s);continue;
+    }
+    const label=/^חופה/.test(n)?'חופה':/^(אולם$|כניסה (ראשונה|חגיגית לאולם|לאולם))/.test(n)?'כניסה ראשונה':
+      /^כניסה שניי?ה/.test(n)?'כניסה שנייה':/^(תחילת )?ה?אפטר/.test(n)?'תחילת האפטר':
+      /^(קבלת פנים|כניסה שלישית)/.test(n)?n:'';
+    groups.push({head:s,children:[],timed:!!label||(!/^(שיר סיום|הפסקת אוכל|מנה |ברכות|הקרנת|ריקוד עם)/.test(n)&&!!s.start),label,ceremony:label==='חופה'});
+  }
+  return groups;
+}

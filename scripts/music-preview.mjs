@@ -26,6 +26,10 @@ const plan=fresh(['קבלת פנים','כניסת חתן','כניסת כלה','�
 }));
 plan.prefs={must:'Home · Lia',avoid:'שירים עם מילים בוטות',private:'פנימי בלבד: לבדוק מיקרופון גיבוי בעמדה.'};
 plan.status=6;
+if(process.argv.includes('--layout')||process.argv.includes('--iphone')){
+   plan.stages.splice(9,0,{...stage('כניסה שנייה'),start:'22:55'});
+   plan.stages.splice(-1,0,{...stage('אפטר פארטי'),start:'00:00'});
+}
 const rows=events.slice(0,2).map((e,i)=>({event_id:e.id,id:randomUUID(),version:1,content:{...structuredClone(plan),status:i?1:6},locked:false,updated_at:new Date().toISOString(),recycled_at:null}));
 const tables={music_events:events,music_plans:rows,music_settings:[{days:7}],music_requests:[],music_files:[]};
 const files=new Map();
@@ -102,7 +106,11 @@ preview:try{
    await capture('editor','.mstage[open]');
    await op('pdf');
    assert.equal(await p.inputValue('[name=layout]'),iphone?'phone':'a4');
-   await capture('export','[name=layout]');
+   await p.fill('.printTimes input >> nth=1','20:45');
+   await p.uncheck('[name=times]');await p.check('[name=times]');
+   assert.equal(await p.inputValue('.printTimes input >> nth=1'),'20:45');
+   assert.equal(await p.locator('.printTimes input').count(),5);
+   await capture('export','.printTimes');
    for(const width of [320,375,390,430,768,1440]){
      await p.setViewportSize({width,height:844});await checkWidth();
    }

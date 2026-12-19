@@ -1,5 +1,5 @@
 import {request} from './runtime.mjs';
-import {esc as h,stage,song,preferences,presets,styles,statuses,danceTypes,names,entrances,build,timeline,timing,valid, fresh} from './music-model.mjs';
+import {esc as h,pdfGroups,stage,song,preferences,presets,styles,statuses,danceTypes,names,entrances,build,timeline,timing,valid, fresh} from './music-model.mjs';
 import {startLive,offlineFile} from './music-live.mjs';
 
 let release;
@@ -348,9 +348,24 @@ export async function mountMusic(app,page,id,data){
       ${select('audience','סוג מסמך',[['client','מסמך ללקוח'],['dj','פנימי ל־DJ']])}
       ${select('layout','התאמה למסך',[['phone','טלפון · קריאה בגלילה'],['a4','מחשב והדפסה · A4']],matchMedia('(max-width: 767px)').matches?'phone':'a4')}
       <div class="mchecks">${Object.entries({times:'שעות',songs:'שירים',styles:'סגנונות',notes:'הערות'}).map(([k,v])=>check(k,v,true)).join('')}</div>
+      <div data-print-times></div>
       <h3>שלבים להדפסה</h3><div class="mchecks">${plan.stages.filter(s=>s.enabled).map(s=>check('pdf-'+s.id,s.name,true)).join('')}</div>
       <div class="mbar">${button('preview','תצוגה מקדימה',true)}${button('download','הורדה')}${button('archive','שמירה בכרטיס האירוע')}${button('print','הדפסה')}${button('sendPDF','שיתוף PDF')}</div>
       <div data-preview></div></section>`;
+    const panel=output().querySelector('[data-print-times]');
+    const values=new Map();
+    function refresh(){
+      const selected=timeline(plan,event.start).filter(s=>output().querySelector('[name="pdf-'+s.id+'"]').checked);
+      const fields=pdfGroups(selected,event.kind).filter(g=>g.timed).map(({head,label})=>
+        input('printTime-'+head.id,label||head.name,values.get(head.id)??head.start,'time','dir="ltr" lang="he-IL"'));
+      panel.hidden=!fields.length||!output().querySelector('[name=times]').checked;
+      panel.innerHTML='<h3>זמנים למסמך בלבד</h3><div class="printTimes">'+fields.join('')+'</div>';
+    }
+    panel.oninput=e=>values.set(e.target.name.slice(10),e.target.value);
+    output().querySelector('section').onchange=e=>{
+      if(e.target.name==='times'||e.target.name.startsWith('pdf-'))refresh();
+    };
+    refresh();
   }
   async function documentAction(op){
     await flush();
@@ -359,6 +374,7 @@ export async function mountMusic(app,page,id,data){
     if(op==='sendPDF'&&internal&&!confirm('המסמך כולל הערות פנימיות. לשתף בכל זאת?'))return;
     const options={internal,phone:op!=='print'&&find('layout').value==='phone',ids:plan.stages.filter(s=>s.enabled&&find('pdf-'+s.id).checked).map(s=>s.id)};
     for(const k of ['times','songs','styles','notes'])options[k]=find(k).checked;
+    options.printTimes=Object.fromEntries([...output().querySelectorAll('[name^=printTime-]')].map(el=>[el.name.slice(10),el.value]));
     note('מכין מסמך…');
     const response=await request('music',{action:'pdf',id:row.id,version:row.version,options,archive:op==='archive'});
     const blob=await response.blob(),name=[event.kind,event.names,event.date,internal?'DJ':'לקוח',options.phone?'מובייל':'A4'].join(' - ').replace(/[\\/:*?"<>|]/g,'')+'.pdf';

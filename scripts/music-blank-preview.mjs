@@ -5,7 +5,7 @@ import {fresh,stage} from '../admin/music-model.mjs';
 const groups=[
  ['19:00','קבלת פנים','מוזיקת רקע'],
  ['21:00','חופה – כניסות','כניסת חתן והורים','מפזרי פרחים וטבעות','כניסת כלה והורים','קידושין','שבירת כוס'],
- ['21:45–22:05','אולם','כניסה ראשונה','שיר סלואו','שיר לפני הריקודים','ריקודים'],
+ ['21:45–22:05','כניסה ראשונה לאולם','שיר סלואו','שיר לפני הריקודים','ריקודים'],
  ['','מנה ראשונה'],
  ['22:25–23:00','כניסה שנייה','שיר קבה','ריקודים'],
  ['','מנה שנייה'],
@@ -18,8 +18,8 @@ const plan=fresh(groups.map(([time,name,...details])=>{
  const [start,end='']=time.split('–');
  return {...stage(name),start,end,block:!!end,notes:details.join('\n')};
 }));
-const event={kind:'סוג האירוע',names:'שמות',date:'תאריך',venue:'אולם'};
+const event={kind:'חתונה',names:'שמות',date:'תאריך',venue:'אולם'};
 for(const phone of [false,true]){
- const pdf=await musicPDF(event,plan,{phone});
+ const pdf=await musicPDF(event,plan,{phone,printTimes:{[plan.stages[1].id]:'21:00',[plan.stages[6].id]:''}});
  await writeFile(new URL('../../music-preview/blank-'+(phone?'mobile':'a4')+'.pdf',import.meta.url),pdf);
 }
