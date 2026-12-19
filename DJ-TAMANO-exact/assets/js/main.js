@@ -36,13 +36,15 @@
   }
   showFollowers().catch(() => {});
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
 
   /* ---------- static bits (always) ---------- */
   $$('[data-year]').forEach((el) => { el.textContent = new Date().getFullYear(); });
 
   const WA_TEXT = 'היי תמנו, הגעתי מהאתר ואשמח לבדוק תאריך לאירוע 🎶';
-  $$('[data-wa]').forEach((a) => { a.href = 'https://wa.me/972547619626?text=' + encodeURIComponent(WA_TEXT); });
+  $$('[data-wa]').forEach(a => {
+    a.href = 'https://wa.me/972547619626?text=' + encodeURIComponent(WA_TEXT);
+  });
 
   /* ---------- hero video sound toggle ---------- */
   const heroVideo = $('#hero-video');
@@ -57,51 +59,45 @@
       heroSound.setAttribute('aria-label', on ? 'השתקת סאונד מהרחבה' : 'הפעלת סאונד מהרחבה');
       if (soundLabel) soundLabel.textContent = on ? 'השתק' : 'סאונד';
     };
-    const muteSilently = () => {
-      if (!heroVideo.muted) {
-        heroVideo.muted = true;
-        syncSoundUi();
+    let visible = false;
+    let optedIn = false;
+    const loadVideo = () => {
+      if (!heroVideo.hasAttribute('src')) {
+        heroVideo.src = matchMedia('(max-width: 768px)').matches
+          ? heroVideo.dataset.mobile : heroVideo.dataset.src;
       }
-      if (heroVideo.paused) heroVideo.play().catch(() => {});
     };
-
+    const syncPlayback = () => {
+      if (!visible || document.hidden) {
+        heroVideo.muted = true;
+        heroVideo.pause();
+      } else if (optedIn || (!reduce && !navigator.connection?.saveData)) {
+        loadVideo();
+        heroVideo.play().catch(() => {});
+      }
+      syncSoundUi();
+    };
     heroSound.addEventListener('click', () => {
+      optedIn = true;
+      loadVideo();
       heroVideo.muted = !heroVideo.muted;
       if (!heroVideo.muted) {
         heroVideo.volume = 1;
-        heroVideo.play().catch(() => {});
+        heroVideo.play().catch(() => { heroVideo.muted = true; syncSoundUi(); });
       }
       syncSoundUi();
     });
     heroVideo.addEventListener('volumechange', syncSoundUi);
-
+    document.addEventListener('visibilitychange', syncPlayback);
     if ('IntersectionObserver' in window) {
-      const heroVideoObserver = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting || entry.intersectionRatio < 0.3) {
-              muteSilently();
-            }
-          }
-        },
-        { threshold: 0.3 }
-      );
-      heroVideoObserver.observe(heroVideo);
+      new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting && entry.intersectionRatio >= 0.15;
+        syncPlayback();
+      }, {threshold: 0.15}).observe(heroVideo);
+    } else {
+      visible = true;
+      syncPlayback();
     }
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        muteSilently();
-      } else if (heroVideo.paused && heroVideo.muted) {
-        heroVideo.play().catch(() => {});
-      }
-    });
-
-    const tryAutoplay = () => {
-      if (heroVideo.paused && heroVideo.muted) heroVideo.play().catch(() => {});
-    };
-    heroVideo.addEventListener('loadedmetadata', tryAutoplay, { once: true });
-    tryAutoplay();
     syncSoundUi();
   }
 
@@ -114,7 +110,7 @@
     gsap.registerPlugin(ScrollTrigger);
     ScrollTrigger.config({ ignoreMobileResize: true });
 
-    if (window.Lenis) {
+    if (window.Lenis && !compact.matches) {
       lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 1, smoothWheel: true });
       lenis.on('scroll', ScrollTrigger.update);
       gsap.ticker.add((t) => lenis.raf(t * 1000));
@@ -143,11 +139,23 @@
   /* ---------- mobile menu ---------- */
   const nav = $('#nav');
   const burger = $('.burger');
+  if ('IntersectionObserver' in window) {
+    const overlapping = new Set();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) overlapping.add(entry.target);
+        else overlapping.delete(entry.target);
+      }
+      root.classList.toggle('contact-active', overlapping.size > 0);
+    }, {rootMargin: '0px 0px 85px 0px'});
+    $$('#contact, .svc__cta, .process__head, .testimonials__cta').forEach(el => observer.observe(el));
+  }
   const menu = $('#menu');
   let menuOpen = false;
 
   const openMenu = () => {
     menuOpen = true;
+    root.classList.add('menu-active');
     menu.hidden = false;
     nav.classList.remove('is-hidden');
     requestAnimationFrame(() => requestAnimationFrame(() => menu.classList.add('is-open')));
@@ -159,6 +167,7 @@
   const closeMenu = (returnFocus = false) => {
     if (!menuOpen) return;
     menuOpen = false;
+    root.classList.remove('menu-active');
     menu.classList.remove('is-open');
     burger.setAttribute('aria-expanded', 'false');
     burger.setAttribute('aria-label', 'פתיחת תפריט');
@@ -170,7 +179,7 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(true); });
 
   document.addEventListener('keydown', (event) => {
-    if (!compact.matches || !menuOpen || event.key !== 'Tab') return;
+    if (!menuOpen || event.key !== 'Tab') return;
     const last = $$('a', menu).at(-1);
     if (event.shiftKey && document.activeElement === burger) {
       event.preventDefault();
@@ -528,6 +537,8 @@
     navLinks.forEach((a) => a.classList.toggle('is-active', a.getAttribute('href') === '#' + sec.id));
   };
 
+  const speeds = [...marqueeTweens, badgeSpin].map(tween =>
+    gsap.quickTo(tween, 'timeScale', { duration: .25, ease: 'power2.out' }));
   let lastY = 0;
   ScrollTrigger.create({
     start: 0,
@@ -566,16 +577,16 @@
 
       // velocity-driven extras
       const speed = Math.min(Math.abs(v) / 260, 6);
-      marqueeTweens.forEach((t) => {
-        gsap.to(t, { timeScale: 1 + speed, duration: 0.25, overwrite: true, onComplete: () => gsap.to(t, { timeScale: 1, duration: 1.1, ease: 'power2.out' }) });
-      });
-      gsap.to(badgeSpin, { timeScale: 1 + speed * 1.5, duration: 0.25, overwrite: true, onComplete: () => gsap.to(badgeSpin, { timeScale: 1, duration: 1.2 }) });
+      speeds.forEach((setSpeed, i) => setSpeed(1 + speed * (i === marqueeTweens.length ? 1.5 : 1)));
       skewTrack?.(gsap.utils.clamp(-7, 7, v / -320));
       npEq.style.setProperty('--eq', (1 + speed * 0.5).toFixed(2));
     },
   });
   // settle skew when scrolling stops
-  ScrollTrigger.addEventListener('scrollEnd', () => skewTrack?.(0));
+  ScrollTrigger.addEventListener('scrollEnd', () => {
+    speeds.forEach(setSpeed => setSpeed(1));
+    skewTrack?.(0);
+  });
   setTrack(0);
 
   $$('[data-np]').forEach((btn) => {
@@ -587,38 +598,19 @@
   });
 
   /* ---------- LOADER → HERO intro ---------- */
-  const intro = gsap.timeline({ paused: true });
+  const intro = gsap.timeline();
   intro
-    .from('.hero__media', { opacity: 0, scale: 1.15, duration: 2.2, ease: 'expo.out' }, 0)
+    .from('.hero__media', { scale: 1.08, duration: 1.5, ease: 'expo.out' }, 0)
     .from('.hero__word .ch', { yPercent: 105, duration: 1.3, ease: 'expo.out', stagger: 0.07 }, 0.1)
     .from('.hero__corner', { opacity: 0, y: 16, duration: 1, ease: 'power3.out', stagger: 0.1 }, 0.45)
     .from('.hero__cue', { opacity: 0, y: 10, duration: 1, ease: 'power3.out' }, 0.7)
     .from('.nav > *', { y: -30, opacity: 0, duration: 1, ease: 'expo.out', stagger: 0.06, clearProps: 'transform' }, 0.5);
 
-  const loader = $('.loader');
-  const startLoader = () => {
-    if (!loader) { intro.play(); return; }
-    if (lenis) lenis.stop();
-    const count = $('.loader__count', loader);
-    const obj = { v: 0 };
-    gsap.timeline({
-      onComplete: () => {
-        loader.remove();
-        if (lenis) lenis.start();
-        ScrollTrigger.refresh();
-        if (location.hash && $(location.hash)) scrollToTarget(location.hash);
-      },
-    })
-      .to(obj, { v: 100, duration: 1.3, ease: 'power2.inOut', onUpdate: () => { count.textContent = String(Math.round(obj.v)).padStart(2, '0'); } }, 0)
-      .to('.loader__bar i', { scaleX: 1, duration: 1.3, ease: 'power2.inOut' }, 0)
-      .to(loader, { yPercent: -100, duration: 1, ease: 'expo.inOut' }, '+=0.12')
-      .add(() => intro.play(), '-=0.55');
-  };
-
-  const fontsReady = document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, wait(2500)]) : Promise.resolve();
-  fontsReady.then(() => {
+  const initialHash = location.hash;
+  const refreshLayout = () => {
     ScrollTrigger.refresh();
-    startLoader();
-  });
-  window.addEventListener('load', () => ScrollTrigger.refresh());
+    const id = location.hash.slice(1);
+    if (id && location.hash === initialHash && document.getElementById(id)) scrollToTarget('#' + CSS.escape(id));
+  };
+  document.fonts.ready.then(refreshLayout);
 })();

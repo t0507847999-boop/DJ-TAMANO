@@ -23,76 +23,81 @@
     return d + '.' + m + '.' + y;
   };
 
-  input.min = israelToday();
-
+  const display = document.getElementById('date-display');
   const waBtn = document.querySelector('#contact [data-wa]');
-  const updateWhatsAppHref = (dateStr, isBusy) => {
-    if (!waBtn) return;
-    if (!dateStr) {
-      waBtn.href = 'https://wa.me/' + PHONE_WA + '?text=' + encodeURIComponent(DEFAULT_WA_TEXT);
-      return;
-    }
-    const label = formatHebrewDate(dateStr);
-    const text = isBusy
-      ? 'היי תמנו, ראיתי באתר שהתאריך ' + label + ' תפוס — אשמח לבדוק אפשרויות או תאריך חלופי 🎶'
-      : 'היי תמנו, בדקתי באתר שהתאריך ' + label + ' פנוי ואשמח לשריין לאירוע 🎶';
-    waBtn.href = 'https://wa.me/' + PHONE_WA + '?text=' + encodeURIComponent(text);
+  const validDate = value => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(value + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value);
   };
 
-  let busyDates = null;
-  let loadFailed = false;
+  // The public calendar covers 18 months from midnight in Israel, exclusive.
+  function setBounds() {
+    input.min = israelToday();
+    const end = new Date(input.min + 'T00:00:00Z');
+    end.setUTCMonth(end.getUTCMonth() + 18);
+    end.setUTCDate(end.getUTCDate() - 1);
+    input.max = end.toISOString().slice(0, 10);
+  }
 
-  const renderStatus = () => {
-    const picked = input.value;
-    if (!picked) {
-      status.textContent = '';
-      status.className = 'avail__status';
-      updateWhatsAppHref('', false);
-      return;
-    }
-    if (loadFailed) {
-      status.textContent = 'לא ניתן לטעון זמינות אוטומטית כרגע — שלחו הודעה בוואטסאפ לבדיקת התאריך.';
-      status.className = 'avail__status';
-      updateWhatsAppHref(picked, false);
-      return;
-    }
-    if (!busyDates) {
-      status.textContent = 'בודק זמינות ביומן…';
-      status.className = 'avail__status';
-      return;
-    }
-    const isBusy = busyDates.has(picked);
-    if (isBusy) {
-      status.textContent = 'התאריך ' + formatHebrewDate(picked) + ' כבר תפוס ביומן — ניתן לבחור תאריך אחר או לשלוח הודעה לבדיקה.';
-      status.className = 'avail__status is-busy';
+  function show(state, picked) {
+    const label = picked && formatHebrewDate(picked);
+    display.textContent = label || 'בחרו תאריך אירוע';
+    status.className = 'avail__status';
+    let message = label ? 'היי תמנו, אפשר לבדוק זמינות לתאריך ' + label + '?' : DEFAULT_WA_TEXT;
+    if (state === 'free') {
+      status.classList.add('is-free');
+      status.textContent = 'התאריך ' + label + ' פנוי כרגע ביומן! לחצו על וואטסאפ לשריון.';
+      message = 'היי תמנו, בדקתי באתר שהתאריך ' + label + ' פנוי ואשמח לשריין לאירוע 🎶';
+    } else if (state === 'busy') {
+      status.classList.add('is-busy');
+      status.textContent = 'התאריך ' + label + ' כבר תפוס ביומן. אפשר לבחור תאריך אחר או לפנות בוואטסאפ.';
+      message = 'היי תמנו, ראיתי שהתאריך ' + label + ' תפוס. אשמח לבדוק תאריך חלופי 🎶';
     } else {
-      status.textContent = 'התאריך ' + formatHebrewDate(picked) + ' פנוי כרגע ביומן! לחצו על וואטסאפ לשריון.';
-      status.className = 'avail__status is-free';
+      status.textContent = {
+        empty: '', pending: 'בודק זמינות ביומן…',
+        invalid: 'בחרו תאריך מהיום ועד ' + formatHebrewDate(input.max) + '.',
+        error: 'לא ניתן לאמת זמינות כרגע. שלחו הודעה בוואטסאפ לבדיקת התאריך.'
+      }[state];
     }
-    updateWhatsAppHref(picked, isBusy);
-  };
+    waBtn.href = 'https://wa.me/' + PHONE_WA + '?text=' + encodeURIComponent(message);
+  }
 
-  input.addEventListener('change', renderStatus);
-  input.addEventListener('input', renderStatus);
-
-  fetch(CALENDAR_API_URL, {
-    method: 'GET',
-    redirect: 'follow',
-    cache: 'no-store',
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-  })
-    .then((res) => (res.ok ? res.json() : null))
-    .then((data) => {
-      if (data && data.ok === true && Array.isArray(data.busyDates)) {
-        busyDates = new Set(data.busyDates.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)));
-      } else {
-        loadFailed = true;
-      }
-      renderStatus();
-    })
-    .catch(() => {
-      loadFailed = true;
-      renderStatus();
-    });
+  let active;
+  let timer;
+  async function check(picked, controller) {
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch(CALENDAR_API_URL, {
+        cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal
+      });
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (data?.ok !== true || !Array.isArray(data.busyDates) ||
+          !data.busyDates.every(validDate) || (data.timezone && data.timezone !== TIMEZONE)) throw Error();
+      if (active === controller && !controller.signal.aborted)
+        show(data.busyDates.includes(picked) ? 'busy' : 'free', picked);
+    } catch {
+      if (active === controller) show('error', picked);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  function update() {
+    clearTimeout(timer);
+    active?.abort();
+    active = null;
+    setBounds();
+    const picked = input.value;
+    if (!picked) return show('empty', '');
+    if (!input.validity.valid) return show('invalid', picked);
+    show('pending', picked);
+    active = new AbortController();
+    timer = setTimeout(check, 180, picked, active);
+  }
+  input.addEventListener('input', update);
+  input.addEventListener('change', update);
+  window.addEventListener('online', update);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+  update();
 })();

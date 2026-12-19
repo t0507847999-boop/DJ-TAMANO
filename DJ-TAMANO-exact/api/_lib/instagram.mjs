@@ -129,11 +129,13 @@ export async function media({token,id}) {
     for await (const item of items) {
       const image = item.media_url;
       if (item.media_type !== 'IMAGE' || !/^https:\/\/[\w.-]+\.(cdninstagram\.com|fbcdn\.net)\//i.test(image)) continue;
-      const key = item.id || image;
+      // One photo per post, including multi-photo carousels.
+      const key = new URL(post.permalink).pathname.split('/')[2];
       if (seen.has(key)) continue;
       seen.add(key);
       photos.push({image, link:post.permalink, alt:post.caption?.slice(0,150) || 'DJ TAMANO באינסטגרם', type:'IMAGE'});
       if (photos.length === 6) return photos;
+      break;
     }
   }
   return photos;

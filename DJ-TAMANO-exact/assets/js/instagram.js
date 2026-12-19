@@ -5,6 +5,22 @@
   const links = [];
   let columns = [];
   let frame;
+  let refreshTimer;
+  const seen = new Set();
+  const sample = document.createElement('canvas');
+  sample.width = sample.height = 32;
+  const context = sample.getContext('2d', {willReadFrequently: true});
+
+  function hasColor(image) {
+    context.drawImage(image, 0, 0, 32, 32);
+    const pixels = context.getImageData(0, 0, 32, 32).data;
+    let colored = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
+      if (Math.max(r,g,b) - Math.min(r,g,b) > 20) colored++;
+    }
+    return colored > 20;
+  }
 
   // Balance the stacks using the original image proportions, including the gaps.
   function balance() {
@@ -24,7 +40,8 @@
       for (const {column, ratio, space} of stacks) {
         column.style.flex = '0 0 ' + (height - space) / ratio + 'px';
       }
-      window.ScrollTrigger?.refresh();
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => window.ScrollTrigger?.refresh(true), 150);
     });
   }
 
@@ -49,20 +66,38 @@
     if (!response.ok) return;
     for (const post of (await response.json()).slice(0, 6)) {
       if (post.type !== 'IMAGE') continue;
+      const key = new URL(post.link).pathname.split('/')[2];
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
       const link = document.createElement('a');
       link.href = post.link;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       const image = new Image();
-      image.alt = post.alt;
+      image.crossOrigin = 'anonymous';
+      image.alt = post.alt || 'תמונה מאירוע של DJ TAMANO';
       image.loading = 'lazy';
       image.decoding = 'async';
       image.referrerPolicy = 'no-referrer';
       image.width = 4;
       image.height = 5;
-      image.onload = balance;
+      image.style.visibility = 'hidden';
+      image.onload = () => {
+        try {
+          if (!context || !hasColor(image)) return image.onerror();
+        } catch { return image.onerror(); }
+        if (window.gsap && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          gsap.fromTo(link, {opacity: 0, y: 28}, {
+            opacity: 1, y: 0, duration: .85, ease: 'power2.out', clearProps: 'opacity,transform'
+          });
+        }
+        image.style.visibility = '';
+        balance();
+      };
       image.onerror = () => {
-        links.splice(links.indexOf(link), 1);
+        const index = links.indexOf(link);
+        if (index < 0) return;
+        links.splice(index, 1);
         arrange();
       };
       link.append(image, section.querySelector('.ig-profile svg').cloneNode(true));
@@ -73,12 +108,5 @@
     arrange();
     mobile.addEventListener('change', arrange);
     window.addEventListener('resize', balance);
-    if (window.gsap && window.ScrollTrigger && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      gsap.registerPlugin(ScrollTrigger);
-      for (const link of links) {
-        gsap.from(link, {opacity:0, y:28, duration:0.85, ease:'power2.out',
-          clearProps:'opacity,transform', scrollTrigger:{trigger:link, start:'top 98%', once:true}});
-      }
-    }
   } catch { /* Keep the local gallery available offline. */ }
 })();

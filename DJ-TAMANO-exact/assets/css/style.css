@@ -1,4 +1,45 @@
-@import url('https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800;900&family=Oswald:wght@400;500;600;700&family=Rubik:wght@300;400;500;600;700&display=swap');
+@font-face {
+  font-family: 'Anton';
+  src: url('../fonts/anton-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2190-2199,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Assistant';
+  src: url('../fonts/assistant-hebrew.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0590-05FF,U+FB1D-FB4F,U+20AA;
+}
+@font-face {
+  font-family: 'Assistant';
+  src: url('../fonts/assistant-latin.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2190-2199,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Heebo';
+  src: url('../fonts/heebo-hebrew.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0590-05FF,U+FB1D-FB4F,U+20AA;
+}
+@font-face {
+  font-family: 'Heebo';
+  src: url('../fonts/heebo-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2190-2199,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Oswald';
+  src: url('../fonts/oswald-latin.woff2') format('woff2');
+  font-weight: 200 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2190-2199,U+FEFF,U+FFFD;
+}
 /* =========================================================
    DJ TAMANO — דיג׳יי תמנו
    RTL-first stylesheet (logical properties throughout)
@@ -18,7 +59,6 @@
   --coal: #0b0b0b;
 --f-he: "Heebo", sans-serif;
 --f-lat: "Oswald", sans-serif;
---f-body: "Rubik", sans-serif;
   --f-body: "Assistant", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
 
   --pad: clamp(16px, 4vw, 64px);
@@ -144,12 +184,12 @@ em { font-style: normal; color: var(--red); }
    LOADER
    ========================================================= */
 .loader { display: none; }
-.js .loader {
+.show-loader .loader {
   position: fixed; inset: 0; z-index: 400; background: #000;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
-  animation: loaderFailsafe 0s 7s forwards;
+  animation: loaderFailsafe .26s .60s var(--ease) forwards;
 }
-@keyframes loaderFailsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+@keyframes loaderFailsafe { to { transform: translateY(-100%); opacity: 0; visibility: hidden; pointer-events: none; } }
 .loader__logo {
   inline-size: min(560px, 82vw); block-size: auto;
   filter: drop-shadow(0 0 28px rgba(255, 34, 51, .35));
@@ -162,7 +202,8 @@ em { font-style: normal; color: var(--red); }
 .loader__meta { display: flex; gap: 18px; align-items: baseline; color: var(--muted); font-size: .95rem; }
 .loader__count { font-family: var(--f-lat); color: var(--ink); font-size: 1.3rem; min-inline-size: 2.2ch; }
 .loader__bar { inline-size: min(320px, 70vw); block-size: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; }
-.loader__bar i { display: block; block-size: 100%; background: var(--red); transform: scaleX(0); transform-origin: right; box-shadow: 0 0 12px var(--red); }
+@keyframes fillLoader { to { transform: scaleX(1); } }
+.loader__bar i { animation: fillLoader .6s ease-out forwards; display: block; block-size: 100%; background: var(--red); transform: scaleX(0); transform-origin: right; box-shadow: 0 0 12px var(--red); }
 
 /* =========================================================
    CURSOR (desktop, fine pointer only)
@@ -272,7 +313,7 @@ em { font-style: normal; color: var(--red); }
     background-image: linear-gradient(
         rgba(0, 0, 0, 0.35),
         rgba(0, 0, 0, 0.55)
-    ), url("../img/hero-background.webp");
+    ), url("../img/hero-video-poster.jpg");
 
     background-size: cover;
     background-position: center;
@@ -292,7 +333,7 @@ em { font-style: normal; color: var(--red); }
             rgba(0, 0, 0, .25),
             rgba(0, 0, 0, .45)
         ),
-        url("../img/hero-background.webp");
+        url("../img/hero-video-poster.jpg");
 
     background-size: cover;
     background-position: center;
@@ -320,7 +361,7 @@ em { font-style: normal; color: var(--red); }
   pointer-events: none;
   background:
     radial-gradient(circle at 50% 42%, rgba(7, 7, 7, .24) 0%, rgba(7, 7, 7, .66) 100%),
-    linear-gradient(180deg, rgba(7, 7, 7, .62) 0%, rgba(7, 7, 7, .38) 38%, rgba(7, 7, 7, .68) 76%, rgba(7, 7, 7, .96) 100%);
+    linear-gradient(180deg, rgba(7, 7, 7, .62) 0%, rgba(7, 7, 7, .48) 38%, rgba(7, 7, 7, .68) 76%, rgba(7, 7, 7, .96) 100%);
 }
 
 .hero__sound {
@@ -533,7 +574,7 @@ em { font-style: normal; color: var(--red); }
 .about__statement {
   font-size: clamp(1.9rem, 3.9vw, 4.1rem); font-weight: 600; line-height: 1.2; letter-spacing: -.01em;
   text-wrap: pretty;
-  transform: translateY(-430px);
+  align-self: center;
 }
 .about__statement .w { display: inline; }
 .about__photo { position: relative; border-radius: var(--radius); overflow: hidden; aspect-ratio: 10 / 11; background: var(--bg-2); }
@@ -625,8 +666,8 @@ em { font-style: normal; color: var(--red); }
 .ig-profile:is(:hover,:focus-visible) { background: var(--ink); color: var(--bg); }
 .ig-grid { display: flex; gap: var(--ig-gap); align-items: start; direction: ltr; }
 .ig-column { display: grid; flex: 1; gap: var(--ig-gap); min-width: 0; }
-.ig-grid a { display: block; position: relative; overflow: hidden; }
-.ig-grid img { width: 100%; height: auto; }
+.ig-grid a { display: block; position: relative; overflow: hidden; background: var(--bg-2); }
+.ig-grid img { display: block; width: 100%; height: auto; aspect-ratio: auto 4/5; }
 .ig-grid svg { position: absolute; top: 14px; right: 14px; width: 25px; height: 25px; color: white; filter: drop-shadow(0 1px 4px #0009); opacity: 0; transition: opacity .3s; }
 .ig-grid a:focus-visible svg { opacity: 1; }
 @media (hover: hover) {
@@ -1052,7 +1093,7 @@ body {
 @media (max-width: 768px) {
   html { overflow-x: hidden; overflow-x: clip; }
   :root { --pad: max(16px, 4vw, env(safe-area-inset-left), env(safe-area-inset-right)); }
-  .section { padding-block: clamp(36px, 7vw, 56px); }
+  .section { padding-block: clamp(32px, 6vw, 48px); }
   .hero, .hero__stage { block-size: auto; }
   .grain, .has-cursor .cursor, .menu[hidden] { display: none; }
   .has-cursor { cursor: auto; }
@@ -1066,16 +1107,16 @@ body {
   .menu { overflow-y: auto; padding-block-start: calc(var(--nav-h) + 12px + env(safe-area-inset-top, 0px)); }
   .menu__links a { font-size: clamp(1.7rem, 8vw, 3.4rem); }
   .hero__stage {
-    --portrait: clamp(224px, 100vh - 385px, 54vh);
+    --portrait: clamp(224px, 100vh - 395px, 50vh);
     background: var(--bg);
   }
   @supports (height: 100svh) {
-    .hero__stage { --portrait: clamp(224px, 100svh - 385px, 54svh); }
+    .hero__stage { --portrait: clamp(224px, 100svh - 395px, 50svh); }
   }
   .hero__media { block-size: calc(var(--portrait) * 1.55); }
   .hero__stagebg {
     background-position: 52% center;
-    background-image: linear-gradient(to bottom, #0009, transparent 42%, #0707071a 52%, #070707c9 66%, #070707 88%), url("../img/hero-background.webp");
+    background-image: linear-gradient(to bottom, #0009, transparent 42%, #0707071a 52%, #070707c9 66%, #070707 88%), url("../img/hero-video-poster.jpg");
   }
   .hero__stagebg::after, .hero__mask, .hero__intro, .badge { display: none; }
   .hero__scrim {
@@ -1083,7 +1124,7 @@ body {
       to bottom,
       rgba(7, 7, 7, .58) 0%,
       rgba(7, 7, 7, .24) 34%,
-      rgba(7, 7, 7, .54) 62%,
+      rgba(7, 7, 7, .72) 62%,
       rgba(7, 7, 7, .92) 84%,
       var(--bg) 100%
     );
@@ -1098,7 +1139,7 @@ body {
     font-size: .84rem;
   }
   .hero__content {
-    position: relative; min-block-size: 100vh; min-block-size: 100svh;
+    position: relative; min-block-size: 92vh; min-block-size: 92svh;
     justify-content: flex-start; gap: clamp(10px, 1.7svh, 18px);
     padding-block: var(--portrait) max(20px, env(safe-area-inset-bottom));
   }
@@ -1125,8 +1166,8 @@ body {
   .facts { margin-block-start: 24px; grid-template-columns: 1fr; }
   .facts li { padding: 14px 0; flex-direction: row; flex-wrap: wrap; }
   .facts li + li { padding-inline-start: 0; }
-  .services__head { margin-block-end: 24px; }
-  .svc-list { gap: 22px; }
+  .services__head { margin-block-end: 20px; }
+  .svc-list { gap: 18px; }
   .svc__inner { min-block-size: 0; }
   .svc__title, .contact__title, .h2 { font-size: clamp(2rem, 9vw, 3.7rem); }
   .hgallery, .no-motion .hgallery { block-size: auto; padding-block: 28px; gap: 22px; }
@@ -1152,4 +1193,52 @@ body {
   .wa-float:not(.is-visible) { visibility: hidden; }
   .wa-float svg { inline-size: 25px; block-size: 25px; }
   .hgallery__track:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+}
+
+
+/* Native date control remains the full tap target, including in iOS Safari. */
+.avail { min-inline-size: 0; max-inline-size: 100%; grid-template-columns: minmax(0, 1fr); }
+.avail__field {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  min-inline-size: 0; min-block-size: 54px; padding-inline: 36px; overflow: hidden;
+  border: 1px solid #ffffff47; border-radius: 12px; background: #141418; color: var(--ink);
+  font-size: 1.1rem; font-weight: 600; color-scheme: dark;
+}
+.avail__field svg { position: absolute; inset-inline-start: 14px; color: var(--red); }
+.avail__field:focus-within { outline: 2px solid var(--red); outline-offset: 3px; }
+.avail__input {
+  position: absolute; inset: 0; box-sizing: border-box; width: 100%; min-width: 0;
+  max-width: 100%; height: 100%; margin: 0; padding: 0; font-size: 16px; opacity: 0; cursor: pointer;
+}
+.avail__input::-webkit-calendar-picker-indicator {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer;
+}
+.svc__cta {
+  display: inline-flex; align-items: center; align-self: flex-start; gap: .55em; min-height: 44px;
+  font-weight: 700; font-size: 1.06rem; line-height: 1.3; border-bottom: 1px solid currentColor;
+}
+.svc__cta svg { width: 1.25em; height: 1.25em; flex: none; fill: currentColor; }
+.svc__cta:hover, .svc__cta:focus-visible { box-shadow: inset 0 -1px currentColor; }
+.testimonials[hidden], .menu-active .wa-float, .contact-active .wa-float { visibility: hidden; pointer-events: none; }
+.testimonials[hidden] { display: none; }
+.testimonials__grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); }
+.tcard { min-width: 0; overflow-wrap: anywhere; }
+.tcard:only-child { grid-column: 1/-1; max-width: 880px; width: 100%; justify-self: center; text-align: center; }
+.tcard:only-child .tcard__quote { font-size: clamp(1.2rem,2vw,1.8rem); line-height: 1.55; }
+.hero__title, .hero__lead { text-shadow: 0 2px 18px #000b; }
+@media(max-width: 768px) {
+  .hero__content { padding-block-end: max(16px,env(safe-area-inset-bottom)); }
+  .svc__inner { grid-template-columns: minmax(0,1fr); }
+  .svc__body, .svc__media, .contact > * { min-inline-size: 0; }
+  .svc__body { gap: clamp(12px,1.9svh,19px); }
+  .svc__title { overflow-wrap: anywhere; }
+  .testimonials__grid { margin: 0; padding: 0; overflow: visible; }
+  .menu { padding-bottom: max(20px,env(safe-area-inset-bottom)); }
+  .wa-float.is-visible { visibility: visible; }
+  .menu-active .wa-float.is-visible, .contact-active .wa-float.is-visible { visibility: hidden; }
+  .svc__cta { scroll-margin-bottom: 80px; }
+  .avail { margin-block-end: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader, .show-loader .loader { display: none; }
 }
