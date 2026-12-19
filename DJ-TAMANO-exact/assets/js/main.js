@@ -10,6 +10,31 @@
   const $$ = (s, c = document) => Array.from(c.querySelectorAll(s));
   const root = document.documentElement;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  async function showFollowers() {
+    const row = $('#ig-followers');
+    if (!row) return;
+    const response = await fetch('/api/instagram/followers');
+    if (!response.ok) return;
+    const { followers_count: count } = await response.json();
+    if (!Number.isSafeInteger(count) || count < 0) return;
+
+    const el = $('b span', row);
+    const compact = count >= 1000;
+    const target = compact ? Math.floor(count / 100) / 10 : count;
+    const render = value => { el.textContent = value.toFixed(compact ? 1 : 0); };
+    render(target);
+    if (compact) el.after('K+');
+    row.style.removeProperty('visibility');
+    if (reduce || !window.gsap || !window.ScrollTrigger) return;
+    const counter = { value: 0 };
+    gsap.to(counter, {
+      value: target, duration: 1.8, ease: 'power3.out',
+      scrollTrigger: { trigger: el, start: 'top 92%' },
+      onUpdate: () => render(counter.value),
+    });
+  }
+  showFollowers().catch(() => {});
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -346,16 +371,6 @@
     const tl = gsap.timeline({ scrollTrigger: { trigger: el, start: 'top 85%' } });
     tl.fromTo(el, { clipPath: 'inset(100% 0% 0% 0% round 24px)' }, { clipPath: 'inset(0% 0% 0% 0% round 24px)', duration: 1.4, ease: 'expo.inOut' })
       .from(img, { scale: 1.35, duration: 1.8, ease: 'expo.out' }, 0.2);
-  });
-
-  $$('[data-count]').forEach((el) => {
-    const to = parseFloat(el.dataset.count);
-    const obj = { v: 0 };
-    gsap.to(obj, {
-      v: to, duration: 1.8, ease: 'power3.out',
-      scrollTrigger: { trigger: el, start: 'top 92%' },
-      onUpdate: () => { el.textContent = obj.v.toFixed(1); },
-    });
   });
 
   /* ---------- SERVICES: stacking cards ---------- */

@@ -42,7 +42,15 @@ async function graph(path, query, token) {
   url.search = new URLSearchParams(query);
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000),
     headers: token ? {Authorization: 'Bearer ' + token} : {} });
-  if (!response.ok) throw Error('Meta request failed');
+  if (!response.ok) {
+    const error = Error('Meta request failed');
+    if (query.fields === 'followers_count,username') {
+      const body = await response.json().catch(() => null);
+      const code = body?.error?.code;
+      error.permissionDenied = code === 10 || (code >= 200 && code < 300);
+    }
+    throw error;
+  }
   const data = await response.json();
   if (data.error) throw Error('Meta rejected request');
   return data;
@@ -96,6 +104,15 @@ async function* pages(path, fields, token, first) {
     seen.add(after);
     page = await graph(path, {fields, limit: 30, after}, token);
   }
+}
+
+export async function followers({token,id}) {
+  const {followers_count, username} = await graph(id, {fields:'followers_count,username'}, token);
+  if (username?.toLowerCase() !== 'dj_tamano1' ||
+      !Number.isSafeInteger(followers_count) || followers_count < 0) {
+    throw Error('Invalid Instagram follower response');
+  }
+  return followers_count;
 }
 
 export async function media({token,id}) {
