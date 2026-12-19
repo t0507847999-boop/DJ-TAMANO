@@ -472,51 +472,60 @@
       </div>
     </section>
 
-    <!-- ============ CONTACT ============ -->
-    <section hidden id="testimonials" class="section" aria-label="המלצות">
-      <h2>מילים מהרחבה</h2>
-      <div></div>
+    <!-- ============ TESTIMONIALS ============ -->
+    <section class="testimonials section" id="testimonials" aria-labelledby="testimonials-heading">
+      <div class="testimonials__head">
+        <p class="label" data-reveal><span class="lat" dir="ltr">REVIEWS</span><span class="label__sep"></span>המלצות</p>
+        <h2 class="h2" id="testimonials-heading" data-lines><span class="line"><span>מילים <em>מהרחבה.</em></span></span></h2>
+      </div>
+
+      <div class="testimonials__grid" role="list" aria-label="המלצות לקוחות" data-reveal>
+        <figure class="tcard" role="listitem">
+          <div class="tcard__top" aria-hidden="true">
+            <span class="tcard__mark">“</span>
+            <span class="tcard__num lat" dir="ltr">01</span>
+          </div>
+          <blockquote class="tcard__quote">יצחק תמנו מס׳ 1 בתחום! עדיין לא התאוששנו, אבל רצינו לומר לך תודה על אירוע בלתי נשכח. היה אש ותמרות עשן, אנשים עפו באוויר ברמה שאנשים רצו את הפלייליסט שלך. אין ספק שאתה יודע מה אתה עושה — אתה הבחירה הראשונה והכי טובה שלנו.</blockquote>
+          <figcaption class="tcard__author">
+            <span class="tcard__dot" aria-hidden="true"></span>
+            <span class="tcard__name">שרה ויהודה שמעון</span>
+          </figcaption>
+        </figure>
+
+        <figure class="tcard" role="listitem">
+          <div class="tcard__top" aria-hidden="true">
+            <span class="tcard__mark">“</span>
+            <span class="tcard__num lat" dir="ltr">02</span>
+          </div>
+          <blockquote class="tcard__quote">יצחק וואלה עשית עבודה מדהימה, היה לנו מזה כיף שהיית איתנו ביום הזה. הרבה אנשים עפו עלייך — איזה דיג׳יי תותח, גם אנחנו! תודה אח יקר, מעריך אותך מאוד.</blockquote>
+          <figcaption class="tcard__author">
+            <span class="tcard__dot" aria-hidden="true"></span>
+            <span class="tcard__name">בן בלאצו</span>
+          </figcaption>
+        </figure>
+
+        <figure class="tcard" role="listitem">
+          <div class="tcard__top" aria-hidden="true">
+            <span class="tcard__mark">“</span>
+            <span class="tcard__num lat" dir="ltr">03</span>
+          </div>
+          <blockquote class="tcard__quote">תודה על ערב בלתי נשכח! עוד מתחילת הדרך נתת לנו הרגשה שאנחנו בידיים טובות. הקפצת את הרחבה ודאגת שכולם יהיו מרוצים ויעופו באוויר. מעבר למקצועיות שלך יש בך אנושיות, הקשבה ורוגע. אין ספק שאתה הבחירה הכי טובה שלנו!</blockquote>
+          <figcaption class="tcard__author">
+            <span class="tcard__dot" aria-hidden="true"></span>
+            <span class="tcard__name">אור ונחמיה</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="testimonials__foot" data-reveal>
+        <a class="btn btn--ghost testimonials__cta" href="https://www.instagram.com/dj_tamano1/" target="_blank" rel="noopener noreferrer" data-cursor="אינסטגרם">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ig"/></svg>
+          <span>לעוד המלצות באינסטגרם</span>
+        </a>
+      </div>
     </section>
-    <style>
-      #testimonials[hidden] {
-        display: none
-      }
 
-      #testimonials {
-        padding: 6vw;
-        color: white;
-        background: #090909;
-        text-align: center
-      }
-
-      #testimonials h2 {
-        font-size: clamp(32px, 5vw, 70px);
-        margin-bottom: 36px
-      }
-
-      #testimonials div {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-        gap: 28px
-      }
-
-      #testimonials blockquote {
-        font-size: 21px;
-        line-height: 1.7;
-        overflow-wrap: anywhere;
-        border-top: 1px solid #c9ab73;
-        padding: 26px;
-        margin: 0
-      }
-
-      #testimonials blockquote:before {
-        content: '”';
-        display: block;
-        color: #daba82;
-        font: 60px Georgia
-      }
-    </style>
-    <script defer src="assets/js/reviews.js"></script>
+    <!-- ============ CONTACT ============ -->
     <section class="contact section" id="contact" data-track="05" data-track-name="בואו נדבר">
       <div class="contact__pulse" aria-hidden="true"><i></i><i></i><i></i></div>
       <p class="label label--center" data-reveal><span class="lat" dir="ltr">TRACK 05</span><span
