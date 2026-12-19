@@ -1221,10 +1221,7 @@ body {
 .svc__cta:hover, .svc__cta:focus-visible { box-shadow: inset 0 -1px currentColor; }
 .testimonials[hidden], .menu-active .wa-float, .contact-active .wa-float { visibility: hidden; pointer-events: none; }
 .testimonials[hidden] { display: none; }
-.testimonials__grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); }
 .tcard { min-width: 0; overflow-wrap: anywhere; }
-.tcard:only-child { grid-column: 1/-1; max-width: 880px; width: 100%; justify-self: center; text-align: center; }
-.tcard:only-child .tcard__quote { font-size: clamp(1.2rem,2vw,1.8rem); line-height: 1.55; }
 .hero__title, .hero__lead { text-shadow: 0 2px 18px #000b; }
 @media(max-width: 768px) {
   .hero__content { padding-block-end: max(16px,env(safe-area-inset-bottom)); }
@@ -1232,7 +1229,6 @@ body {
   .svc__body, .svc__media, .contact > * { min-inline-size: 0; }
   .svc__body { gap: clamp(12px,1.9svh,19px); }
   .svc__title { overflow-wrap: anywhere; }
-  .testimonials__grid { margin: 0; padding: 0; overflow: visible; }
   .menu { padding-bottom: max(20px,env(safe-area-inset-bottom)); }
   .wa-float.is-visible { visibility: visible; }
   .menu-active .wa-float.is-visible, .contact-active .wa-float.is-visible { visibility: hidden; }
