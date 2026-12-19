@@ -56,3 +56,15 @@
  .music .mhandle{display:none}
 }
 @media(max-width:370px){.music .mfields,.music .mfilters,.music .mchecks{grid-template-columns:1fr}}
+.music .msteps{margin-block:14px;min-width:0}
+.music .mstep{border-bottom:1px solid #8883;min-width:0}
+.music .mstep[hidden]{display:none}
+.music .mstep .mcheck{cursor:pointer;margin:0;padding-block:4px}
+.music .mfold{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .26s ease,opacity .2s ease}
+.music .mstep.open .mfold{grid-template-rows:1fr;opacity:1}
+.music .mfold>div{min-height:0;min-width:0;overflow:hidden}
+.music .mfold fieldset.mfields{min-inline-size:0;margin:0 0 14px;padding:6px 3px;border:0}
+.music .mfold label:has(textarea){grid-column:1/-1}
+.music .mfold :is(label,input,select,textarea){min-width:0;max-width:100%}
+@media(max-width:480px){.music .mfold fieldset.mfields{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.music .mfold{transition:none}}

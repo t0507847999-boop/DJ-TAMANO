@@ -142,7 +142,7 @@ export async function mountMusic(app,page,id,data){
   }
   const head=()=>`<a href="#music">כל לוחות הזמנים ←</a><div class="mbar"><div><h2>${h(event.names)}</h2>${meta(event)}</div>
     ${badge(row)}<strong data-save role="status"></strong></div>`;
-  const isEntrance=s=>/כניס|חתן עם|כלה עם/.test(s.name);
+  let readStages;
   const isRound=s=>s.name.startsWith('סבב ריקודים');
   function wizard(){
     const base=event.kind==='אירוע חברה'?'אירוע עסקי':Object.hasOwn(presets,event.kind)?event.kind:'תבנית ריקה';
@@ -157,7 +157,7 @@ export async function mountMusic(app,page,id,data){
       const order=names.map((_,i)=>i).slice(0,21);
       if(wedding){order.splice(1,0,21);order.splice(order.indexOf(12),0,22,23)}
       const labels=wedding?{2:'כניסת חתן + הורים',3:'כניסת כלה + הורים',5:'קידושין',7:'כניסה ראשונה לאולם',8:'שיר סלואו'}:{};
-      config.innerHTML=`<h2>02 · שלבי האירוע</h2><div class="mchecks">${order.map(i=>check('s'+i,labels[i]||names[i],selected.includes(i))).join('')}</div>
+      config.innerHTML=`<h2>02 · שלבי האירוע</h2><div class="msteps"></div>
       ${input('custom','שלב מותאם אישית')}
       <h2>03 · התאמות לבחירה</h2><div class="mfields">
       ${select('entry','כניסה לחופה',[['','לפי השלבים שסומנו'],...choices(entrances.map(a=>a[0]))])}
@@ -168,24 +168,93 @@ export async function mountMusic(app,page,id,data){
       ${input('rounds','מספר סבבי ריקודים','','number','min="0" max="100"')}
       ${select('mode','סוג הריקודים בכל הסבבים',danceTypes,k==='חתונה דתית'?danceTypes[2]:'')}
       </div><p>בחירה מפורשת מחליפה את הסימון למעלה. שדות השירים והשעות הם לבחירה.</p>
-      <div data-entries></div><div data-rounds></div>`;
-      function configure(){
+`;
+      const list=config.querySelector('.msteps');
+      const cards=new Map();
+      const initial=build({preset:k,eventStart:event.start,chosen:order,entry:'',slow:'',position:10,rounds:'',mode:''});
+      function card(s,key,on){
+        const el=document.createElement('div');
+        el.className='mstep';
+        const round=isRound(s);
+        const music=round||['קבלת פנים','אפטר פארטי','הפסקת אוכל'].includes(s.name);
+        const track=!music&&!['קידושין','ברכות ונאומים','הקרנת סרטון','הופעת אמן','חופה – כניסות'].includes(s.name);
+        const field=(name,label,type='text',extra='')=>input(key+'-'+name,label,s[name]??'',type,extra);
+        el.innerHTML=check(key,s.name,on)+`<div class="mfold" id="fields-${key}"><div>
+          <fieldset class="mfields" aria-label="${h(s.name)}">
+          ${field('start','שעת התחלה','time')}${field('end','שעת סיום','time')}
+          ${!s.block?field('minutes','משך בדקות','number','min="0" max="1440"'):''}
+          ${round?select(key+'-dance','סוג ריקודים',danceTypes,s.dance):''}
+          ${music?field('custom','סגנון מוזיקלי'):''}
+          ${track?field('title','שם השיר')+field('artist','אמן')+field('mix','גרסה או רמיקס')+field('cue','כניסה בשיר','text','dir="ltr" placeholder="00:00" pattern="[0-9]{1,4}:[0-5][0-9]"'):''}
+          ${area(key+'-notes','הערות',s.notes)}
+          </fieldset></div></div>`;
+        const box=el.querySelector('input'),fold=el.querySelector('.mfold');
+        box.setAttribute('aria-controls',fold.id);
+        function sync(){
+          fold.inert=!box.checked;
+          fold.querySelector('fieldset').disabled=!box.checked||el.hidden;
+          el.classList.toggle('open',box.checked);
+        }
+        box.onchange=sync;
+        sync();
+        const item={el,box,sync,key};
+        cards.set(s.name,item);
+        list.append(el);
+        return item;
+      }
+      for(const i of order){
+        const name=labels[i]||names[i];
+        card(initial.stages.find(s=>s.name===name)||stage(name),'s'+i,selected.includes(i));
+      }
+      const baseCards=[...cards.values()];
+      function configure(change){
         const b=Object.fromEntries(new FormData(root.querySelector('form')));
         if(Number(b.rounds)>100||Number(b.special)>100)return;
-        const draft=build({...b,eventStart:event.start,chosen:names.flatMap((_,i)=>b['s'+i]?[i]:[])});
-        const values=new Map(Array.from(config.querySelectorAll('[data-entries] input, [data-rounds] input, [data-rounds] select'),el=>[el.name,el.value]));
-        config.querySelector('[data-entries]').innerHTML=draft.stages.filter(isEntrance).map(s=>`<fieldset><legend>${h(s.name)}</legend>
-          <div class="mfields">${input('title-'+s.name,'שם השיר',values.get('title-'+s.name))}
-          ${input('artist-'+s.name,'אמן',values.get('artist-'+s.name))}</div></fieldset>`).join('');
-        config.querySelector('[data-rounds]').innerHTML=draft.stages.filter(isRound).map((s,i)=>`<fieldset><legend>${h(s.name)}</legend>
-          <div class="mfields">${input('duration'+i,'משך בדקות',values.get('duration'+i),'number','min="0" max="1440"')}
-          ${select('dance'+i,'סוג ריקודים',danceTypes,values.get('dance'+i)||b.mode)}</div></fieldset>`).join('');
+        const chosen=order.filter((i,j)=>baseCards[j].box.checked);
+        const draft=build({...b,eventStart:event.start,chosen,custom:''});
+        const active=new Set(draft.stages.map(s=>s.name));
+        for(const [name,c] of cards){
+          const i=Number(c.key.slice(1));
+          const overridden=c.key.startsWith('x')||b.entry!==''&&[1,2,3,4].includes(i)||
+            b.rounds!==''&&[10,12,13].includes(i)||b.slow!==''&&i===8;
+          if(active.has(name)&&(
+            change==='entry'&&[1,2,3,4].includes(i)||
+            change==='parents'&&i===1||
+            change==='slow'&&i===8||
+            change==='rounds'&&[10,12,13].includes(i)))c.box.checked=true;
+          c.el.hidden=overridden&&!active.has(name);
+          c.sync();
+        }
+        for(const [index,s] of draft.stages.entries()){
+          if(cards.has(s.name))continue;
+          const c=card(s,'x'+cards.size,true);
+          const next=draft.stages.slice(index+1).find(n=>cards.has(n.name));
+          if(next)list.insertBefore(c.el,cards.get(next.name).el);
+        }
+        if(b.mode)list.querySelectorAll('select').forEach(el=>{if(!el.value)el.value=b.mode});
       }
       config.onchange=e=>{
-        if(e.target.name==='mode')config.querySelectorAll('[data-rounds] select').forEach(s=>s.value=e.target.value);
-        if(/^(s[0-9]+|entry|parents|children|rounds|mode)$/.test(e.target.name))configure();
+        const name=e.target.name;
+        if(name==='mode')list.querySelectorAll('select').forEach(s=>s.value=e.target.value);
+        if(/^(s[0-9]+|entry|parents|children|rounds|mode|slow|special|position)$/.test(name))configure(name);
+      };
+      readStages=(data,b)=>{
+        data.stages=data.stages.filter((s,i)=>{
+          if(b.custom?.trim()&&i===data.stages.length-1)return true;
+          const c=cards.get(s.name);
+          if(!c)return true;
+          if(!c.box.checked)return false;
+          for(const name of ['start','end','minutes','dance','custom','notes','title','artist','mix','cue']){
+            const v=b[c.key+'-'+name];
+            if(v===undefined)continue;
+            if(['title','artist','mix','cue'].includes(name))s.songs[0][name]=v;
+            else s[name]=name==='minutes'&&v!==''?Number(v):v;
+          }
+          return true;
+        });
       };
       configure();
+
     }
     setup(base);root.querySelector('[name=preset]').onchange=e=>setup(e.target.value);
   }
@@ -338,16 +407,7 @@ export async function mountMusic(app,page,id,data){
       const source=templates.find(p=>p.id===b.preset);
       const data=source?structuredClone(source.content):build({...b,eventStart:event.start,chosen:names.flatMap((_,i)=>b['s'+i]?[i]:[])});
       if(source)data.stages.forEach(s=>s.id=crypto.randomUUID());
-      else{
-        data.stages.filter(isEntrance).forEach(s=>{
-          s.songs[0].title=b['title-'+s.name]||'';
-          s.songs[0].artist=b['artist-'+s.name]||'';
-        });
-        data.stages.filter(isRound).forEach((s,i)=>{
-          s.minutes=b['duration'+i]?Number(b['duration'+i]):'';
-          s.dance=b['dance'+i]||s.dance;
-        });
-      }
+      else readStages(data,b);
       if(data.stages.length && !data.stages.some(s=>s.enabled))throw Error('התבנית אינה מכילה שלבים פעילים');
       const created=await create(event.id,data);
       setRow(created);plan=structuredClone(row.content);
