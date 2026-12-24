@@ -46,7 +46,7 @@
     a.href = 'https://wa.me/972547619626?text=' + encodeURIComponent(WA_TEXT);
   });
 
-  /* ---------- enter overlay & hero video sound toggle ---------- */
+  /* ---------- entry, hero sound and quiet scrolling background ---------- */
   const enterOverlay = $('#enter-overlay');
   const enterSoundBtn = $('#enter-sound');
   const enterMutedBtn = $('#enter-muted');
@@ -56,11 +56,17 @@
   let onOverlayDismissed = null;
 
   if (heroVideo && heroSound) {
-    const soundLabel = $('.hero__sound-label', heroSound);
+    // A shared audio preference controls both tracks, including "continue without sound".
+    const scrollSound = heroSound.cloneNode(true);
+    scrollSound.id = 'scroll-sound';
+    scrollSound.classList.add('scroll-sound');
+    scrollSound.hidden = true;
+    document.body.appendChild(scrollSound);
+    const buttons = [heroSound, scrollSound];
     let visible = true;
     let userMuted = false;
-    let awaitingUnlock = false;
-    let unlockBound = false;
+    let context, gain, source, audioLoad;
+    let unlockPending = false;
 
     const loadVideo = () => {
       if (!heroVideo.hasAttribute('src')) {
@@ -68,64 +74,86 @@
           ? heroVideo.dataset.mobile : heroVideo.dataset.src;
       }
     };
+    const soundWanted = () => !overlayActive && !userMuted && !document.hidden;
+    const wantsBackground = () => soundWanted() && !visible;
 
     const syncSoundUi = () => {
-      const on = !userMuted && visible && !document.hidden && (!heroVideo.muted || awaitingUnlock);
-      heroSound.classList.toggle('is-unmuted', on);
-      heroSound.setAttribute('aria-pressed', String(on));
-      heroSound.setAttribute('aria-label', on ? 'השתקת סאונד מהרחבה' : 'הפעלת סאונד מהרחבה');
-      if (soundLabel) soundLabel.textContent = on ? 'השתק' : 'סאונד';
+      const on = !overlayActive && !userMuted;
+      buttons.forEach(button => {
+        button.classList.toggle('is-unmuted', on);
+        button.setAttribute('aria-pressed', String(on));
+        button.setAttribute('aria-label', on ? 'השתקת מוזיקה באתר' : 'הפעלת מוזיקה באתר');
+        const label = $('.hero__sound-label', button);
+        if (label) label.textContent = on ? 'השתק' : 'סאונד';
+      });
+      scrollSound.hidden = overlayActive || visible;
     };
 
-    const removeUnlockListeners = () => {
-      if (!unlockBound) return;
-      unlockBound = false;
-      document.removeEventListener('click', unlockOnInteraction);
-      document.removeEventListener('touchstart', unlockOnInteraction);
-    };
-
-    function unlockOnInteraction(e) {
-      if (overlayActive || e?.target?.closest?.('#hero-sound')) return;
-      removeUnlockListeners();
-      awaitingUnlock = false;
-      if (userMuted || !visible || document.hidden) {
-        syncSoundUi();
-        return;
+    const setBackground = () => {
+      if (!context || !gain) return;
+      // Fade into the quieter music only after the hero soundtrack is muted.
+      const target = wantsBackground() ? 0.16 : 0;
+      const now = context.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      if (target === 0) {
+        gain.gain.setValueAtTime(0, now);
+      } else {
+        gain.gain.setTargetAtTime(target, now, 0.16);
       }
-      loadVideo();
-      heroVideo.muted = false;
-      heroVideo.volume = 1;
-      heroVideo.play().catch(() => {});
-      syncSoundUi();
-    }
-
-    const bindUnlockListeners = () => {
-      if (unlockBound || userMuted || overlayActive) return;
-      unlockBound = true;
-      document.addEventListener('click', unlockOnInteraction, { once: true });
-      document.addEventListener('touchstart', unlockOnInteraction, { once: true, passive: true });
     };
 
-    const attemptUnmutedPlay = () => {
-      if (overlayActive || userMuted || !visible || document.hidden) return;
-      loadVideo();
-      heroVideo.muted = false;
-      heroVideo.volume = 1;
-      const playPromise = heroVideo.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise.then(() => {
-          awaitingUnlock = false;
-          removeUnlockListeners();
-          syncSoundUi();
-        }).catch(() => {
-          if (userMuted || overlayActive) return;
-          awaitingUnlock = true;
-          bindUnlockListeners();
-          // Keep background dance-floor video moving silently until the first user gesture unlocks audio.
-          heroVideo.muted = true;
-          heroVideo.play().catch(() => {});
+    const unlockBackground = () => {
+      // Resume in the same user gesture as "enter" or the sound button (also on iOS).
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      try {
+        if (!context) {
+          context = new AudioContext();
+          gain = context.createGain();
+          gain.gain.value = 0;
+          gain.connect(context.destination);
+        }
+        if (context.state !== 'running') context.resume().catch(() => {});
+        if (!audioLoad) {
+          audioLoad = fetch('assets/audio/scroll-lounge.mp3')
+            .then(response => {
+              if (!response.ok) throw new Error('Background audio unavailable');
+              return response.arrayBuffer();
+            })
+            .then(bytes => context.decodeAudioData(bytes))
+            .then(buffer => {
+              source = context.createBufferSource();
+              source.buffer = buffer;
+              source.loop = true;
+              source.connect(gain);
+              setBackground();
+              source.start();
+            }).catch(() => { audioLoad = null; });
+        }
+      } catch (_) { /* Audio is optional; navigation must remain usable. */ }
+      setBackground();
+    };
+
+    const syncPlayback = () => {
+      if (overlayActive) return;
+      // Mute hero before making the background audible; reverse the order when returning.
+      if (!visible || !soundWanted()) heroVideo.muted = true;
+      setBackground();
+      if (document.hidden) {
+        heroVideo.pause();
+      } else if (soundWanted() && visible) {
+        loadVideo();
+        heroVideo.volume = 1;
+        heroVideo.muted = false;
+        heroVideo.play().catch(() => {
+          if (visible) heroVideo.muted = true;
+          if (soundWanted() && visible) unlockPending = true;
           syncSoundUi();
         });
+      } else if (!reduce && !navigator.connection?.saveData) {
+        loadVideo();
+        heroVideo.muted = true;
+        if (heroVideo.paused) heroVideo.play().catch(() => {});
       }
       syncSoundUi();
     };
@@ -133,106 +161,69 @@
     const dismissEnterOverlay = (withSound) => {
       if (!enterOverlay || !overlayActive) return;
       overlayActive = false;
-      removeUnlockListeners();
-      awaitingUnlock = false;
+      userMuted = !withSound;
       root.classList.remove('enter-open');
       enterOverlay.classList.add('is-leaving');
       setTimeout(() => enterOverlay.remove(), 380);
       onOverlayDismissed?.();
-
-      loadVideo();
-      if (withSound) {
-        userMuted = false;
-        heroVideo.muted = false;
-        heroVideo.volume = 1;
-        heroVideo.play().catch(() => {
-          heroVideo.muted = true;
-          userMuted = true;
-          syncSoundUi();
-        });
-      } else {
-        userMuted = true;
-        heroVideo.muted = true;
-        if (!reduce && !navigator.connection?.saveData) {
-          heroVideo.play().catch(() => {});
-        }
-      }
-      syncSoundUi();
+      if (withSound) unlockBackground();
+      syncPlayback();
     };
 
-    if (enterSoundBtn) {
-      enterSoundBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        dismissEnterOverlay(true);
-      });
-    }
-    if (enterMutedBtn) {
-      enterMutedBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        dismissEnterOverlay(false);
-      });
-    }
-
-    const syncPlayback = () => {
-      if (overlayActive) return;
-      if (!visible || document.hidden) {
-        heroVideo.muted = true;
-        if (document.hidden) heroVideo.pause();
-        else if (heroVideo.paused && heroVideo.hasAttribute('src')) heroVideo.play().catch(() => {});
-      } else if (!userMuted && (!reduce || heroVideo.hasAttribute('src'))) {
-        attemptUnmutedPlay();
-      } else if (!reduce && !navigator.connection?.saveData) {
-        loadVideo();
-        heroVideo.muted = true;
-        heroVideo.play().catch(() => {});
-      }
-      syncSoundUi();
-    };
-
-    heroSound.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
-    heroSound.addEventListener('click', (e) => {
+    enterSoundBtn?.addEventListener('click', e => {
       e.stopPropagation();
-      loadVideo();
-      const currentlyOn = !userMuted && (!heroVideo.muted || awaitingUnlock);
-      removeUnlockListeners();
-      awaitingUnlock = false;
-      if (currentlyOn) {
-        userMuted = true;
-        heroVideo.muted = true;
-      } else {
-        userMuted = false;
-        heroVideo.muted = false;
-        heroVideo.volume = 1;
-        heroVideo.play().catch(() => {
-          heroVideo.muted = true;
-          userMuted = true;
-          syncSoundUi();
-        });
-      }
-      syncSoundUi();
+      dismissEnterOverlay(true);
+    });
+    enterMutedBtn?.addEventListener('click', e => {
+      e.stopPropagation();
+      dismissEnterOverlay(false);
     });
 
-    heroVideo.addEventListener('volumechange', syncSoundUi);
-    document.addEventListener('visibilitychange', syncPlayback);
+    buttons.forEach(button => {
+      button.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+      button.addEventListener('click', e => {
+        e.stopPropagation();
+        userMuted = !userMuted;
+        unlockPending = false;
+        if (!userMuted) unlockBackground();
+        syncPlayback();
+      });
+    });
+    // Recover from browser autoplay restrictions on the next intentional interaction.
+    document.addEventListener('click', e => {
+      if (!soundWanted() || e.target?.closest?.('#hero-sound, #scroll-sound')) return;
+      if (!context || context.state !== 'running' || !audioLoad) unlockBackground();
+      if (unlockPending) {
+        unlockPending = false;
+        syncPlayback();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (soundWanted() && context?.state !== 'running') context?.resume().catch(() => {});
+      syncPlayback();
+    });
     if ('IntersectionObserver' in window) {
       new IntersectionObserver(([entry]) => {
         visible = entry.isIntersecting && entry.intersectionRatio >= 0.3;
         syncPlayback();
       }, { threshold: 0.3 }).observe(heroVideo);
+    } else {
+      window.addEventListener('scroll', () => {
+        const bounds = heroVideo.getBoundingClientRect();
+        visible = bounds.bottom > bounds.height * 0.3;
+        syncPlayback();
+      }, { passive: true });
     }
 
     if (overlayActive) {
-      // Pre-buffer muted video behind the overlay so clicking "כניסה לאתר" plays audio instantly.
       if (!navigator.connection?.saveData && !reduce) {
         loadVideo();
         heroVideo.muted = true;
         heroVideo.play().catch(() => {});
       }
       syncSoundUi();
-    } else if (!navigator.connection?.saveData && !reduce) {
-      attemptUnmutedPlay();
     } else {
-      syncSoundUi();
+      syncPlayback();
     }
   }
 

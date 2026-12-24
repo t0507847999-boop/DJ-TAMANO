@@ -1301,3 +1301,15 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .loader, .show-loader .loader { display: none; }
 }
+
+/* Shared music control stays available after leaving the opening video. */
+.scroll-sound {
+  position: fixed; z-index: 59; inset-block-start: auto;
+  inset-block-end: calc(94px + env(safe-area-inset-bottom, 0px));
+  inset-inline-start: 20px; inset-inline-end: auto;
+}
+.scroll-sound[hidden] { display: none !important; }
+.menu-active .scroll-sound, .contact-active .scroll-sound { visibility: hidden; pointer-events: none; }
+@media (max-width: 768px) {
+  .scroll-sound { inset-block-end: calc(80px + env(safe-area-inset-bottom, 0px)); inset-inline-start: 14px; }
+}
