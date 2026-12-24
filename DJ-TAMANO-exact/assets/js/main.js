@@ -65,7 +65,9 @@
     const buttons = [heroSound, scrollSound];
     let visible = true;
     let userMuted = false;
-    let context, gain, source, audioLoad;
+    let context, gain, heroGain, source, audioLoad;
+    const fades = new WeakMap();
+    const fadeSeconds = 0.9;
     let unlockPending = false;
 
     const loadVideo = () => {
@@ -75,7 +77,6 @@
       }
     };
     const soundWanted = () => !overlayActive && !userMuted && !document.hidden;
-    const wantsBackground = () => soundWanted() && !visible;
 
     const syncSoundUi = () => {
       const on = !overlayActive && !userMuted;
@@ -89,17 +90,30 @@
       scrollSound.hidden = overlayActive || visible;
     };
 
-    const setBackground = () => {
-      if (!context || !gain) return;
-      // Fade into the quieter music only after the hero soundtrack is muted.
-      const target = wantsBackground() ? 0.16 : 0;
+    // Keep each gain ramp continuous even if the visitor changes scroll direction mid-fade.
+    const fadeGain = (node, target, immediate = false) => {
+      if (!context || !node) return;
+      const param = node.gain;
       const now = context.currentTime;
-      gain.gain.cancelScheduledValues(now);
-      if (target === 0) {
-        gain.gain.setValueAtTime(0, now);
-      } else {
-        gain.gain.setTargetAtTime(target, now, 0.16);
+      const previous = fades.get(node);
+      if (!immediate && previous?.target === target) return;
+      let level = param.value;
+      if (previous) {
+        const progress = previous.duration ? Math.max(0, Math.min(1, (now - previous.start) / previous.duration)) : 1;
+        level = previous.from + (previous.target - previous.from) * progress;
       }
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(immediate ? target : level, now);
+      if (!immediate) param.linearRampToValueAtTime(target, now + fadeSeconds);
+      fades.set(node, { from: immediate ? target : level, target, start: now, duration: immediate ? 0 : fadeSeconds });
+    };
+
+    const updateMix = () => {
+      // Both soundtracks share the same audio clock, including on mobile Safari.
+      // A manual mute or a hidden tab must become silent immediately.
+      const active = soundWanted();
+      fadeGain(heroGain, active && visible ? 1 : 0, !active);
+      fadeGain(gain, active && !visible && source ? 0.16 : 0, !active);
     };
 
     const unlockBackground = () => {
@@ -112,6 +126,15 @@
           gain = context.createGain();
           gain.gain.value = 0;
           gain.connect(context.destination);
+          // Use a Web Audio gain for the existing hero video instead of its volume
+          // property, which cannot be adjusted reliably on iOS.
+          try {
+            const videoGain = context.createGain();
+            videoGain.gain.value = 0;
+            videoGain.connect(context.destination);
+            context.createMediaElementSource(heroVideo).connect(videoGain);
+            heroGain = videoGain;
+          } catch (_) { /* Retain native hero playback if media routing is unavailable. */ }
         }
         if (context.state !== 'running') context.resume().catch(() => {});
         if (!audioLoad) {
@@ -126,33 +149,32 @@
               source.buffer = buffer;
               source.loop = true;
               source.connect(gain);
-              setBackground();
               source.start();
+              updateMix();
             }).catch(() => { audioLoad = null; });
         }
       } catch (_) { /* Audio is optional; navigation must remain usable. */ }
-      setBackground();
+      updateMix();
     };
 
     const syncPlayback = () => {
       if (overlayActive) return;
-      // Mute hero before making the background audible; reverse the order when returning.
-      if (!visible || !soundWanted()) heroVideo.muted = true;
-      setBackground();
+      const active = soundWanted();
+      // With the media element routed through Web Audio, leave it unmuted while
+      // scrolling: its gain reaches zero smoothly instead of cutting the audio.
+      heroVideo.muted = !active || (!heroGain && !visible);
+      updateMix();
       if (document.hidden) {
         heroVideo.pause();
-      } else if (soundWanted() && visible) {
+      } else if (active && (visible || heroGain)) {
         loadVideo();
         heroVideo.volume = 1;
-        heroVideo.muted = false;
         heroVideo.play().catch(() => {
-          if (visible) heroVideo.muted = true;
-          if (soundWanted() && visible) unlockPending = true;
+          if (soundWanted()) unlockPending = true;
           syncSoundUi();
         });
       } else if (!reduce && !navigator.connection?.saveData) {
         loadVideo();
-        heroVideo.muted = true;
         if (heroVideo.paused) heroVideo.play().catch(() => {});
       }
       syncSoundUi();
