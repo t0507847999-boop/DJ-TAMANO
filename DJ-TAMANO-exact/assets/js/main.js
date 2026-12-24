@@ -138,7 +138,7 @@
         }
         if (context.state !== 'running') context.resume().catch(() => {});
         if (!audioLoad) {
-          audioLoad = fetch('assets/audio/scroll-lounge.mp3')
+          audioLoad = fetch('assets/audio/scroll-afro-house.mp3')
             .then(response => {
               if (!response.ok) throw new Error('Background audio unavailable');
               return response.arrayBuffer();
