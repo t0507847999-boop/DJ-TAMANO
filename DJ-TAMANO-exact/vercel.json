@@ -1,1 +1,32 @@
-{"crons":[{"path":"/api/instagram/refresh","schedule":"15 3 * * *"}]}
+{
+  "crons": [
+    {
+      "path": "/api/instagram/refresh",
+      "schedule": "15 3 * * *"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "dj-tamano.vercel.app"
+        }
+      ],
+      "destination": "https://www.djtamano.co.il/",
+      "permanent": true
+    },
+    {
+      "source": "/index.html",
+      "has": [
+        {
+          "type": "host",
+          "value": "dj-tamano.vercel.app"
+        }
+      ],
+      "destination": "https://www.djtamano.co.il/",
+      "permanent": true
+    }
+  ]
+}
