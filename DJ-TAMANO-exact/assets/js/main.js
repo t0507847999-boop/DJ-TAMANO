@@ -50,6 +50,7 @@
   const enterOverlay = $('#enter-overlay');
   const heroVideo = $('#hero-video');
   const heroSound = $('#hero-sound');
+  const galleryDialog = $('#gallery-video-dialog');
   let overlayActive = Boolean(enterOverlay);
   let onOverlayDismissed = null;
 
@@ -75,7 +76,7 @@
           ? heroVideo.dataset.mobile : heroVideo.dataset.src;
       }
     };
-    const soundWanted = () => !overlayActive && !userMuted && !document.hidden;
+    const soundWanted = () => !overlayActive && !userMuted && !document.hidden && !galleryDialog?.open;
 
     const syncSoundUi = () => {
       buttons.forEach(button => {
@@ -152,7 +153,7 @@
       // The video never contributes audio, even when the music button is enabled.
       heroVideo.muted = true;
       updateMix();
-      if (document.hidden) {
+      if (document.hidden || galleryDialog?.open) {
         heroVideo.pause();
       } else if (!reduce && !navigator.connection?.saveData) {
         loadVideo();
@@ -160,6 +161,8 @@
       }
       syncSoundUi();
     };
+
+    galleryDialog?.addEventListener('gallery-video-state', syncPlayback);
 
     const dismissEnterOverlay = () => {
       if (!overlayActive) return;
@@ -221,6 +224,88 @@
   const compact = window.matchMedia('(max-width: 768px)');
   const motion = !!(window.gsap && window.ScrollTrigger) && !reduce;
   let lenis = null;
+
+  // The high-quality reel streams only when opened. Native HLS on Safari;
+  // HLS.js on other supported browsers; a Full HD MP4 is the fallback.
+  const reelTrigger = $('[data-gallery-video]');
+  const reelVideo = $('.reel-dialog__video');
+  if (reelTrigger && galleryDialog && reelVideo && typeof galleryDialog.showModal === 'function') {
+    let hls, hlsLibrary, generation = 0, startupTimer, fallbackActive = false;
+    const play = () => reelVideo.play().catch(() => {});
+    const destroyHls = () => { if (hls) { hls.destroy(); hls = null; } };
+    const clearStartup = () => { clearTimeout(startupTimer); };
+    const useFallback = () => {
+      if (!galleryDialog.open || fallbackActive) return;
+      fallbackActive = true;
+      clearStartup();
+      destroyHls();
+      reelVideo.src = reelVideo.dataset.src;
+      play();
+    };
+    const loadHlsLibrary = () => {
+      if (window.Hls) return Promise.resolve(window.Hls);
+      if (!hlsLibrary) {
+        hlsLibrary = new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js';
+          script.async = true;
+          script.onload = () => window.Hls ? resolve(window.Hls) : reject(new Error('HLS unavailable'));
+          script.onerror = () => reject(new Error('HLS unavailable'));
+          document.head.appendChild(script);
+        }).catch(error => { hlsLibrary = null; throw error; });
+      }
+      return hlsLibrary;
+    };
+    reelVideo.addEventListener('loadeddata', clearStartup);
+    reelVideo.addEventListener('error', useFallback);
+    reelTrigger.addEventListener('click', async event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (galleryDialog.open) return;
+      const ticket = ++generation;
+      fallbackActive = false;
+      reelVideo.muted = true;
+      galleryDialog.showModal();
+      lenis?.stop();
+      galleryDialog.dispatchEvent(new Event('gallery-video-state'));
+      startupTimer = setTimeout(useFallback, 15000);
+      if (navigator.connection?.saveData) { useFallback(); return; }
+      if (reelVideo.canPlayType('application/vnd.apple.mpegurl')) {
+        reelVideo.src = reelVideo.dataset.hls;
+        play();
+        return;
+      }
+      try {
+        const Hls = await loadHlsLibrary();
+        if (!galleryDialog.open || ticket !== generation || fallbackActive) return;
+        if (!Hls.isSupported()) { useFallback(); return; }
+        hls = new Hls({ maxBufferLength: 12, maxMaxBufferLength: 24 });
+        hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) useFallback(); });
+        hls.on(Hls.Events.MANIFEST_PARSED, play);
+        hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(reelVideo.dataset.hls));
+        hls.attachMedia(reelVideo);
+      } catch (_) {
+        if (ticket === generation) useFallback();
+      }
+    });
+    $('[data-gallery-close]', galleryDialog)?.addEventListener('click', () => galleryDialog.close());
+    galleryDialog.addEventListener('click', event => {
+      if (event.target !== galleryDialog) return;
+      const rect = galleryDialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) galleryDialog.close();
+    });
+    galleryDialog.addEventListener('close', () => {
+      generation++;
+      clearStartup();
+      reelVideo.pause();
+      destroyHls();
+      reelVideo.removeAttribute('src');
+      reelVideo.load();
+      if (!overlayActive) lenis?.start();
+      galleryDialog.dispatchEvent(new Event('gallery-video-state'));
+      reelTrigger.focus({ preventScroll: true });
+    });
+  }
 
   /* ---------- smooth scroll ---------- */
   if (motion) {
