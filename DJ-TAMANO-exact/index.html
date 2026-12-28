@@ -35,7 +35,7 @@
   <link rel="preload" href="assets/fonts/heebo-hebrew.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/assistant-hebrew.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" as="image" href="assets/img/logo-mark.webp">
-  <link rel="stylesheet" href="assets/css/style.css?v=gallery-reel-1">
+  <link rel="stylesheet" href="assets/css/style.css?v=muted-intro-2">
   <script>
     (() => {
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -286,7 +286,7 @@
         <div class="hero__media">
           <div class="hero__stagebg"></div>
           <video class="hero__video" id="hero-video" data-src="/hero-video.mp4" data-mobile="/assets/hero-stream.mp4"
-            poster="assets/img/hero-video-poster.jpg" autoplay loop playsinline webkit-playsinline preload="metadata"
+            poster="assets/img/hero-video-poster.jpg" autoplay muted loop playsinline webkit-playsinline preload="metadata"
             aria-hidden="true"></video>
           <div class="hero__scrim" aria-hidden="true"></div>
           <div class="hero__fill"></div>
@@ -350,8 +350,8 @@
           </a>
         </div>
 
-        <button class="hero__sound is-unmuted" type="button" id="hero-sound" aria-pressed="true"
-          aria-label="השתקת סאונד מהרחבה" data-cursor="סאונד">
+        <button class="hero__sound" type="button" id="hero-sound" aria-pressed="false"
+          aria-label="הפעלת סאונד מהרחבה" data-cursor="סאונד">
           <svg class="hero__sound-ico hero__sound-ico--off" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
               d="M11 5 6 9H2v6h4l5 4V5Zm11 4-6 6m0-6 6 6" />
@@ -360,7 +360,7 @@
             <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
               d="M11 5 6 9H2v6h4l5 4V5Zm4.54 3.46a5 5 0 0 1 0 7.08m2.83-9.9a9 9 0 0 1 0 12.72" />
           </svg>
-          <span class="hero__sound-label">השתק</span>
+          <span class="hero__sound-label">סאונד</span>
         </button>
       </div>
     </section>
@@ -550,69 +550,60 @@
           <h2 class="h2 h2--sm">גללו. <em>הרחבה זזה איתכם.</em></h2>
         </div>
         <div class="hgallery__meter" aria-hidden="true">
-          <span class="hgallery__count" dir="ltr"><b>01</b> / <span class="hgallery__total">11</span></span>
+          <span class="hgallery__count" dir="ltr"><b>01</b> / <span class="hgallery__total">10</span></span>
           <span class="hgallery__bar"><i></i></span>
         </div>
       </div>
       <div class="hgallery__track">
-        <figure class="hcard hcard--tall hcard--reel">
-          <a class="hcard__media reel-trigger" href="/assets/video/gallery-reel.mp4" data-gallery-video data-cursor="נגן"
-            aria-label="ניגון סרטון רגעים מהרחבה, 30 שניות">
-            <img decoding="async" src="assets/img/gallery-reel.webp" alt="הזוג נכנס לרחבת הריקודים עם לבוש קבה מסורתי ותאורת במה" width="540" height="960" loading="lazy">
-            <span class="reel-play" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span>
-            <span class="reel-duration lat" dir="ltr">0:30</span>
-          </a>
-          <figcaption><span class="lat" dir="ltr">01</span>רגעים מהרחבה · וידאו</figcaption>
-        </figure>
         <figure class="hcard hcard--tall">
           <div class="hcard__media"><img decoding="async" src="assets/img/first-dance.webp"
               alt="הריקוד הראשון של החתן והכלה תחת אלומות אור" width="912" height="1620" loading="lazy"></div>
-          <figcaption><span class="lat" dir="ltr">02</span>ריקוד ראשון</figcaption>
+          <figcaption><span class="lat" dir="ltr">01</span>ריקוד ראשון</figcaption>
         </figure>
         <figure class="hcard hcard--portrait hcard--low">
           <div class="hcard__media"><img decoding="async" src="assets/img/club-dance.webp"
               alt="יצחק תמנו ליד עמדת התקלוט במועדון בתאורה כחולה" width="853" height="1280" loading="lazy"></div>
-          <figcaption><span class="lat" dir="ltr">03</span><span class="lat" dir="ltr">NIGHT CLUBS</span></figcaption>
+          <figcaption><span class="lat" dir="ltr">02</span><span class="lat" dir="ltr">NIGHT CLUBS</span></figcaption>
         </figure>
         <figure class="hcard hcard--portrait hcard--high">
           <div class="hcard__media"><img decoding="async" src="assets/img/couple-1.webp"
               alt="DJ TAMANO עם החתן והכלה על רקע תאורת החופה" width="480" height="640" loading="lazy"></div>
-          <figcaption><span class="lat" dir="ltr">04</span>הזוגות שלנו</figcaption>
+          <figcaption><span class="lat" dir="ltr">03</span>הזוגות שלנו</figcaption>
         </figure>
         <figure class="hcard hcard--tall">
           <div class="hcard__media"><img decoding="async" src="assets/img/wedding-lift.webp"
               alt="חתן מרים את הכלה על רחבת הריקודים בשחור לבן" width="912" height="1620" loading="lazy"></div>
-          <figcaption><span class="lat" dir="ltr">05</span>הרגע הזה</figcaption>
+          <figcaption><span class="lat" dir="ltr">04</span>הרגע הזה</figcaption>
         </figure>
         <figure class="hcard hcard--land">
           <div class="hcard__media"><img decoding="async" src="assets/img/couple-2.webp"
               alt="יצחק תמנו עם החתן והכלה בכניסה לגן האירועים" width="639" height="428" loading="lazy"></div>
-          <figcaption><span class="lat" dir="ltr">06</span>עונת החתונות</figcaption>
+          <figcaption><span class="lat" dir="ltr">05</span>עונת החתונות</figcaption>
         </figure>
         <figure class="hcard hcard--portrait hcard--low">
           <div class="hcard__media"><img decoding="async" src="assets/img/couple-6.webp"
               alt="יצחק תמנו חוגג עם חתן וכלה המחזיקה זר פרחים צבעוני" width="1061" height="1414" loading="lazy"></div>
-          <figcaption><span class="lat" dir="ltr">07</span>עם הזוג</figcaption>
+          <figcaption><span class="lat" dir="ltr">06</span>עם הזוג</figcaption>
         </figure>
         <figure class="hcard hcard--portrait hcard--high">
           <div class="hcard__media"><img decoding="async" src="assets/img/club-pink.webp"
               alt="יצחק תמנו מחייך ומצביע למצלמה במועדון" width="1080" height="1620" loading="lazy"></div>
-          <figcaption><span class="lat" dir="ltr">08</span><span class="lat" dir="ltr">DJ TAMANO</span></figcaption>
+          <figcaption><span class="lat" dir="ltr">07</span><span class="lat" dir="ltr">DJ TAMANO</span></figcaption>
         </figure>
         <figure class="hcard hcard--tall">
           <div class="hcard__media"><img decoding="async" src="assets/img/couple-5.webp"
               alt="יצחק תמנו עם הזוג על השביל המוביל לחופה בגן" width="1080" height="719" loading="lazy"></div>
-          <figcaption><span class="lat" dir="ltr">09</span>קבלת פנים</figcaption>
+          <figcaption><span class="lat" dir="ltr">08</span>קבלת פנים</figcaption>
         </figure>
         <figure class="hcard hcard--portrait hcard--high hcard--full">
           <div class="hcard__media"><img decoding="async" src="assets/img/couple-3.webp"
               alt="DJ TAMANO בין חתן בחליפה בהירה לכלה בגן מואר" width="1080" height="1440" loading="lazy"></div>
-          <figcaption><span class="lat" dir="ltr">10</span>בגן האירועים</figcaption>
+          <figcaption><span class="lat" dir="ltr">09</span>בגן האירועים</figcaption>
         </figure>
         <figure class="hcard hcard--portrait hcard--low hcard--full" style="aspect-ratio: 912 / 1200">
           <div class="hcard__media"><img decoding="async" src="assets/img/couple-4.webp"
               alt="DJ TAMANO עם החתן והכלה מול חופה לבנה מקושטת בפרחים" width="912" height="1200" loading="lazy"></div>
-          <figcaption><span class="lat" dir="ltr">11</span>ליד החופה</figcaption>
+          <figcaption><span class="lat" dir="ltr">10</span>ליד החופה</figcaption>
         </figure>
         <a class="hcard hcard--cta" href="https://www.instagram.com/dj_tamano1/" target="_blank" rel="noopener"
           data-cursor="לאינסטגרם">
@@ -833,12 +824,6 @@
     </section>
   </main>
 
-  <dialog class="reel-dialog" id="gallery-video-dialog" aria-labelledby="gallery-video-title" data-lenis-prevent>
-    <div class="reel-dialog__head"><h2 id="gallery-video-title">רגעים מהרחבה</h2>
-      <button class="reel-dialog__close" type="button" aria-label="סגירת הסרטון" data-gallery-close>×</button></div>
-    <video class="reel-dialog__video" controls playsinline preload="none" poster="assets/img/gallery-reel.webp" data-src="/assets/video/gallery-reel.mp4"></video>
-  </dialog>
-
   <!-- ============ FOOTER ============ -->
   <footer class="footer">
     <div class="footer__word lat" dir="ltr" aria-hidden="true"><span>T</span><span>A</span><span
@@ -919,7 +904,7 @@
   <script defer src="assets/vendor/gsap.min.js"></script>
   <script defer src="assets/vendor/ScrollTrigger.min.js"></script>
   <script defer src="assets/vendor/lenis.min.js"></script>
-  <script defer src="assets/js/main.js?v=gallery-reel-1"></script>
+  <script defer src="assets/js/main.js?v=muted-intro-2"></script>
   <script defer src="assets/js/availability.js"></script>
   <script defer src="assets/js/instagram.js"></script>
 </body>

@@ -52,12 +52,11 @@
   const enterMutedBtn = $('#enter-muted');
   const heroVideo = $('#hero-video');
   const heroSound = $('#hero-sound');
-  const galleryDialog = $('#gallery-video-dialog');
   let overlayActive = Boolean(enterOverlay);
   let onOverlayDismissed = null;
 
   if (heroVideo && heroSound) {
-    // A shared audio preference controls both tracks, including "continue without sound".
+    // The intro is silent until explicitly enabled; background music keeps its own entry preference.
     const scrollSound = heroSound.cloneNode(true);
     scrollSound.id = 'scroll-sound';
     scrollSound.classList.add('scroll-sound');
@@ -66,6 +65,7 @@
     const buttons = [heroSound, scrollSound];
     let visible = true;
     let userMuted = false;
+    let heroAudioEnabled = false;
     let context, gain, heroGain, source, audioLoad;
     const fades = new WeakMap();
     const fadeSeconds = 0.9;
@@ -77,14 +77,17 @@
           ? heroVideo.dataset.mobile : heroVideo.dataset.src;
       }
     };
-    const soundWanted = () => !overlayActive && !userMuted && !document.hidden && !galleryDialog?.open;
+    const soundWanted = () => !overlayActive && !userMuted && !document.hidden;
 
     const syncSoundUi = () => {
-      const on = !overlayActive && !userMuted;
       buttons.forEach(button => {
+        const isHero = button === heroSound;
+        const on = !overlayActive && !userMuted && (!isHero || heroAudioEnabled);
         button.classList.toggle('is-unmuted', on);
         button.setAttribute('aria-pressed', String(on));
-        button.setAttribute('aria-label', on ? 'השתקת מוזיקה באתר' : 'הפעלת מוזיקה באתר');
+        button.setAttribute('aria-label', isHero
+          ? (on ? 'השתקת סאונד מהרחבה' : 'הפעלת סאונד מהרחבה')
+          : (on ? 'השתקת מוזיקה באתר' : 'הפעלת מוזיקה באתר'));
         const label = $('.hero__sound-label', button);
         if (label) label.textContent = on ? 'השתק' : 'סאונד';
       });
@@ -113,7 +116,7 @@
       // Both soundtracks share the same audio clock, including on mobile Safari.
       // A manual mute or a hidden tab must become silent immediately.
       const active = soundWanted();
-      fadeGain(heroGain, active && visible ? 1 : 0, !active);
+      fadeGain(heroGain, active && heroAudioEnabled && visible ? 1 : 0, !active || !heroAudioEnabled);
       fadeGain(gain, active && !visible && source ? 0.16 : 0, !active);
     };
 
@@ -163,7 +166,7 @@
       const active = soundWanted();
       // With the media element routed through Web Audio, leave it unmuted while
       // scrolling: its gain reaches zero smoothly instead of cutting the audio.
-      heroVideo.muted = !active || (!heroGain && !visible);
+      heroVideo.muted = !active || !heroAudioEnabled || (!heroGain && !visible);
       updateMix();
       if (document.hidden) {
         heroVideo.pause();
@@ -180,8 +183,6 @@
       }
       syncSoundUi();
     };
-
-    galleryDialog?.addEventListener('gallery-video-state', syncPlayback);
 
     const dismissEnterOverlay = (withSound) => {
       if (!enterOverlay || !overlayActive) return;
@@ -208,7 +209,13 @@
       button.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
       button.addEventListener('click', e => {
         e.stopPropagation();
-        userMuted = !userMuted;
+        if (button === heroSound) {
+          heroAudioEnabled = !heroAudioEnabled;
+          if (heroAudioEnabled) userMuted = false;
+        } else {
+          userMuted = !userMuted;
+          if (userMuted) heroAudioEnabled = false;
+        }
         unlockPending = false;
         if (!userMuted) unlockBackground();
         syncPlayback();
@@ -255,38 +262,6 @@
   const compact = window.matchMedia('(max-width: 768px)');
   const motion = !!(window.gsap && window.ScrollTrigger) && !reduce;
   let lenis = null;
-
-  // Open the uploaded vertical reel only on explicit interaction.
-  // The existing audio mix is suspended while the dialog is open.
-  const reelTrigger = $('[data-gallery-video]');
-  const reelVideo = $('.reel-dialog__video');
-  if (reelTrigger && galleryDialog && reelVideo && typeof galleryDialog.showModal === 'function') {
-    reelTrigger.addEventListener('click', (event) => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      if (galleryDialog.open) return;
-      galleryDialog.showModal();
-      lenis?.stop();
-      galleryDialog.dispatchEvent(new Event('gallery-video-state'));
-      if (!reelVideo.hasAttribute('src')) reelVideo.src = reelVideo.dataset.src;
-      reelVideo.play().catch(() => {}); // Native controls remain available.
-    });
-    $('[data-gallery-close]', galleryDialog)?.addEventListener('click', () => galleryDialog.close());
-    galleryDialog.addEventListener('click', (event) => {
-      if (event.target === galleryDialog) {
-        const rect = galleryDialog.getBoundingClientRect();
-        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) galleryDialog.close();
-      }
-    });
-    galleryDialog.addEventListener('close', () => {
-      reelVideo.pause();
-      if (!overlayActive) lenis?.start();
-      galleryDialog.dispatchEvent(new Event('gallery-video-state'));
-      reelTrigger.focus({ preventScroll: true });
-    });
-  }
-
-
 
   /* ---------- smooth scroll ---------- */
   if (motion) {
@@ -607,7 +582,7 @@
   const parallaxCards = () => {
     const vw = window.innerWidth;
     gCards.forEach(({ el, img }) => {
-      if (!img || el.classList.contains('hcard--reel')) return;
+      if (!img) return;
       const r = el.getBoundingClientRect();
       if (r.right < -100 || r.left > vw + 100) return;
       const p = (r.left + r.width / 2) / vw - 0.5; // -0.5 … 0.5
