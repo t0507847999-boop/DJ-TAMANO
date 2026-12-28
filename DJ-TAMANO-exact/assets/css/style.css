@@ -195,7 +195,7 @@ html.enter-open, html.enter-open body { overflow: hidden; }
     radial-gradient(circle at 50% 42%, rgba(255, 34, 51, .16) 0%, rgba(7, 7, 7, .94) 52%, #050505 100%);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  animation: introReveal 1s cubic-bezier(.22,.75,.3,1) both;
+  animation: introReveal 1.5s cubic-bezier(.22,.75,.3,1) both;
   pointer-events: none;
 }
 @keyframes introReveal {
@@ -215,7 +215,7 @@ html.enter-open, html.enter-open body { overflow: hidden; }
   inline-size: min(440px, 78vw);
   block-size: auto;
   filter: drop-shadow(0 12px 40px rgba(255, 34, 51, .35));
-  animation: introLogo 1s cubic-bezier(.22,.75,.3,1) both;
+  animation: introLogo 1.5s cubic-bezier(.22,.75,.3,1) both;
 }
 @keyframes introLogo {
   0% { transform: scale(.91); opacity: .3; }
