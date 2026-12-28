@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://www.djtamano.co.il/</loc>
+  </url>
+  <url>
+    <loc>https://www.djtamano.co.il/artist.html</loc>
+    <image:image><image:loc>https://www.djtamano.co.il/assets/img/club-pink.webp</image:loc></image:image>
   </url>
 </urlset>
