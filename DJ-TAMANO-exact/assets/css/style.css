@@ -1313,3 +1313,27 @@ body {
 @media (max-width: 768px) {
   .scroll-sound { inset-block-end: calc(80px + env(safe-area-inset-bottom, 0px)); inset-inline-start: 14px; }
 }
+
+/* Desktop-only: preserve the metallic word and stage lighting without
+   continuously repainting six gradient glyphs or huge blurred light beams. */
+@media (min-width: 769px) {
+  .enter {
+    background: radial-gradient(circle at 50% 42%, #291014 0%, #0b0909 52%, #050505 100%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    transition-duration: .2s;
+  }
+  .hero__fill { display: none; animation: none; }
+  .hero__mask { will-change: auto; }
+  .hero__word .ch, .hero__word .ch--m {
+    animation: none;
+    background-position: 50% 0, 0 0;
+  }
+  .hero__beams {
+    mix-blend-mode: normal;
+    background: radial-gradient(ellipse at 22% 0%, rgba(255,255,255,.07), transparent 48%),
+      radial-gradient(ellipse at 78% 0%, rgba(255,34,51,.09), transparent 48%);
+  }
+  .hero__beams i { display: none; animation: none; filter: none; }
+  .grain { inset: 0; inline-size: 100%; block-size: 100%; animation: none; }
+}

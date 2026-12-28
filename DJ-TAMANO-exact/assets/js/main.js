@@ -428,47 +428,33 @@
     });
   }
 
-  /* ---------- HERO: zoom through the M ---------- */
+  /* ---------- HERO: lightweight desktop scroll reveal ---------- */
   const hero = $('.hero');
   const mask = $('.hero__mask');
   const word = $('.hero__word');
-  const mChar = $('.ch--m');
-
-  const setMaskOrigin = () => {
-    // offsets ignore transforms, so this is safe mid-animation
-    const x = word.offsetLeft + mChar.offsetLeft + mChar.offsetWidth * 0.5;
-    const y = word.offsetTop + mChar.offsetTop + mChar.offsetHeight * 0.52;
-    gsap.set(mask, { transformOrigin: `${x}px ${y}px` });
-  };
-  setMaskOrigin();
-  ScrollTrigger.addEventListener('refreshInit', setMaskOrigin);
-
   const desktop = gsap.matchMedia();
   const desktopQuery = '(min-width: 769px)';
   let heroTl;
   desktop.add(desktopQuery, () => {
+    // Keep the opening word, but never scale a viewport-sized layer to 26x.
+    // A short, reversible opacity/transform reveal is considerably cheaper.
     heroTl = gsap.timeline({
       defaults: { ease: 'none' },
       scrollTrigger: {
         trigger: hero,
         start: 'top top',
-        end: () => '+=' + Math.round(window.innerHeight * 1.7),
+        end: () => '+=' + Math.round(window.innerHeight * 0.72),
         pin: true,
-        scrub: 0.9,
+        scrub: 0.25,
       },
     });
-    // fromTo everywhere: explicit end states survive ScrollTrigger refreshes
     heroTl
-      .fromTo('.hero__intro', { opacity: 1, y: 0 }, { opacity: 0, y: -24, duration: 0.22 }, 0)
-      .fromTo(mask, { scale: 1 }, { scale: 26, duration: 1, ease: 'power3.in' }, 0)
-      .fromTo(mask, { opacity: 1 }, { opacity: 0, duration: 0.2 }, 0.66)
-      .fromTo('.hero__fill', { opacity: 1 }, { opacity: 0, duration: 0.3 }, 0.42)
-      .fromTo('.hero__logo', { opacity: 0, scale: 0.82, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.3, ease: 'power2.out' }, 0.68)
-      .fromTo('.hero__eyebrow', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.2 }, 0.76)
-      .fromTo('.hero__title .line > span', { yPercent: 112 }, { yPercent: 0, duration: 0.3, stagger: 0.06, ease: 'power2.out' }, 0.78)
-      .fromTo('.hero__copy > *', { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.25, stagger: 0.05 }, 0.88)
-      .fromTo('.badge', { opacity: 0, scale: 0.6, rotate: -90 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.3 }, 0.88)
-      .to({}, { duration: 0.35 });
+      .fromTo('.hero__intro', { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.28 }, 0)
+      .fromTo(word, { scale: 1 }, { scale: 1.10, duration: 0.54, ease: 'power1.out' }, 0)
+      .fromTo(mask, { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.44 }, 0.1)
+      .fromTo('.hero__content', { autoAlpha: 0, y: 12 },
+        { autoAlpha: 1, y: 0, duration: 0.43, ease: 'power1.out' }, 0.54)
+      .to({}, { duration: 0.12 });
 
     return () => { heroTl = null; };
   });
@@ -750,13 +736,17 @@
   });
 
   /* ---------- LOADER → HERO intro ---------- */
-  const intro = gsap.timeline();
-  intro
-    .from('.hero__media', { scale: 1.08, duration: 1.5, ease: 'expo.out' }, 0)
-    .from('.hero__word .ch', { yPercent: 105, duration: 1.3, ease: 'expo.out', stagger: 0.07 }, 0.1)
-    .from('.hero__corner', { opacity: 0, y: 16, duration: 1, ease: 'power3.out', stagger: 0.1 }, 0.45)
-    .from('.hero__cue', { opacity: 0, y: 10, duration: 1, ease: 'power3.out' }, 0.7)
-    .from('.nav > *', { y: -30, opacity: 0, duration: 1, ease: 'expo.out', stagger: 0.06, clearProps: 'transform' }, 0.5);
+  // The desktop entry overlay already reveals the opening word. Avoid six
+  // simultaneous large text animations and scaling a playing video behind it.
+  if (compact.matches) {
+    const intro = gsap.timeline();
+    intro
+      .from('.hero__media', { scale: 1.08, duration: 1.5, ease: 'expo.out' }, 0)
+      .from('.hero__word .ch', { yPercent: 105, duration: 1.3, ease: 'expo.out', stagger: 0.07 }, 0.1)
+      .from('.hero__corner', { opacity: 0, y: 16, duration: 1, ease: 'power3.out', stagger: 0.1 }, 0.45)
+      .from('.hero__cue', { opacity: 0, y: 10, duration: 1, ease: 'power3.out' }, 0.7)
+      .from('.nav > *', { y: -30, opacity: 0, duration: 1, ease: 'expo.out', stagger: 0.06, clearProps: 'transform' }, 0.5);
+  }
 
   const initialHash = location.hash;
   const refreshLayout = () => {
