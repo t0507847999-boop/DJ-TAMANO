@@ -48,15 +48,13 @@
 
   /* ---------- entry, hero sound and quiet scrolling background ---------- */
   const enterOverlay = $('#enter-overlay');
-  const enterSoundBtn = $('#enter-sound');
-  const enterMutedBtn = $('#enter-muted');
   const heroVideo = $('#hero-video');
   const heroSound = $('#hero-sound');
   let overlayActive = Boolean(enterOverlay);
   let onOverlayDismissed = null;
 
   if (heroVideo && heroSound) {
-    // The intro is silent until explicitly enabled; background music keeps its own entry preference.
+    // The intro stays silent; scrolling music can start once browser audio is permitted.
     const scrollSound = heroSound.cloneNode(true);
     scrollSound.id = 'scroll-sound';
     scrollSound.classList.add('scroll-sound');
@@ -82,7 +80,7 @@
     const syncSoundUi = () => {
       buttons.forEach(button => {
         const isHero = button === heroSound;
-        const on = !overlayActive && !userMuted && (!isHero || heroAudioEnabled);
+        const on = !overlayActive && !userMuted && (isHero ? heroAudioEnabled : context?.state === 'running');
         button.classList.toggle('is-unmuted', on);
         button.setAttribute('aria-pressed', String(on));
         button.setAttribute('aria-label', isHero
@@ -121,12 +119,13 @@
     };
 
     const unlockBackground = () => {
-      // Resume in the same user gesture as "enter" or the sound button (also on iOS).
+      // Resume when a qualifying user gesture permits sound (also on iOS).
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (!AudioContext) return;
       try {
         if (!context) {
           context = new AudioContext();
+          context.addEventListener('statechange', syncSoundUi);
           gain = context.createGain();
           gain.gain.value = 0;
           gain.connect(context.destination);
@@ -140,7 +139,7 @@
             heroGain = videoGain;
           } catch (_) { /* Retain native hero playback if media routing is unavailable. */ }
         }
-        if (context.state !== 'running') context.resume().catch(() => {});
+        if (context.state !== 'running') context.resume().then(syncSoundUi).catch(() => {});
         if (!audioLoad) {
           audioLoad = fetch('assets/audio/scroll-afro-house.mp3')
             .then(response => {
@@ -184,26 +183,13 @@
       syncSoundUi();
     };
 
-    const dismissEnterOverlay = (withSound) => {
-      if (!enterOverlay || !overlayActive) return;
+    const dismissEnterOverlay = () => {
+      if (!overlayActive) return;
       overlayActive = false;
-      userMuted = !withSound;
-      root.classList.remove('enter-open');
-      enterOverlay.classList.add('is-leaving');
-      setTimeout(() => enterOverlay.remove(), 380);
       onOverlayDismissed?.();
-      if (withSound) unlockBackground();
       syncPlayback();
     };
-
-    enterSoundBtn?.addEventListener('click', e => {
-      e.stopPropagation();
-      dismissEnterOverlay(true);
-    });
-    enterMutedBtn?.addEventListener('click', e => {
-      e.stopPropagation();
-      dismissEnterOverlay(false);
-    });
+    document.addEventListener('tamano-intro-finished', dismissEnterOverlay, { once: true });
 
     buttons.forEach(button => {
       button.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
@@ -213,7 +199,7 @@
           heroAudioEnabled = !heroAudioEnabled;
           if (heroAudioEnabled) userMuted = false;
         } else {
-          userMuted = !userMuted;
+          userMuted = context?.state === 'running' ? !userMuted : false;
           if (userMuted) heroAudioEnabled = false;
         }
         unlockPending = false;
@@ -222,14 +208,17 @@
       });
     });
     // Recover from browser autoplay restrictions on the next intentional interaction.
-    document.addEventListener('click', e => {
+    const recoverAudio = e => {
       if (!soundWanted() || e.target?.closest?.('#hero-sound, #scroll-sound')) return;
       if (!context || context.state !== 'running' || !audioLoad) unlockBackground();
       if (unlockPending) {
         unlockPending = false;
         syncPlayback();
       }
-    });
+    };
+    document.addEventListener('click', recoverAudio);
+    document.addEventListener('touchend', recoverAudio, { passive: true });
+    document.addEventListener('keydown', recoverAudio);
     document.addEventListener('visibilitychange', () => {
       if (soundWanted() && context?.state !== 'running') context?.resume().catch(() => {});
       syncPlayback();
@@ -283,7 +272,6 @@
     if (!location.hash) window.scrollTo(0, 0);
   } else {
     root.classList.add('no-motion');
-    $('.loader')?.remove();
   }
 
   const scrollToTarget = (target) => {
