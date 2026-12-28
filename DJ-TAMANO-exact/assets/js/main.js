@@ -46,7 +46,7 @@
     a.href = 'https://wa.me/972547619626?text=' + encodeURIComponent(WA_TEXT);
   });
 
-  /* ---------- entry, hero sound and quiet scrolling background ---------- */
+  /* ---------- entry and Afro House background music ---------- */
   const enterOverlay = $('#enter-overlay');
   const heroVideo = $('#hero-video');
   const heroSound = $('#hero-sound');
@@ -63,11 +63,11 @@
     const buttons = [heroSound, scrollSound];
     let visible = true;
     let userMuted = false;
-    let heroAudioEnabled = false;
-    let context, gain, heroGain, source, audioLoad;
+    let context, gain, source, audioLoad;
     const fades = new WeakMap();
     const fadeSeconds = 0.9;
-    let unlockPending = false;
+    heroVideo.defaultMuted = true;
+    heroVideo.muted = true;
 
     const loadVideo = () => {
       if (!heroVideo.hasAttribute('src')) {
@@ -79,15 +79,12 @@
 
     const syncSoundUi = () => {
       buttons.forEach(button => {
-        const isHero = button === heroSound;
-        const on = !overlayActive && !userMuted && (isHero ? heroAudioEnabled : context?.state === 'running');
+        const on = !overlayActive && !userMuted && context?.state === 'running';
         button.classList.toggle('is-unmuted', on);
         button.setAttribute('aria-pressed', String(on));
-        button.setAttribute('aria-label', isHero
-          ? (on ? 'השתקת סאונד מהרחבה' : 'הפעלת סאונד מהרחבה')
-          : (on ? 'השתקת מוזיקה באתר' : 'הפעלת מוזיקה באתר'));
+        button.setAttribute('aria-label', on ? 'השתקת מוזיקת Afro House' : 'הפעלת מוזיקת Afro House');
         const label = $('.hero__sound-label', button);
-        if (label) label.textContent = on ? 'השתק' : 'סאונד';
+        if (label) label.textContent = on ? 'השתק' : 'מוזיקה';
       });
       scrollSound.hidden = overlayActive || visible;
     };
@@ -111,10 +108,9 @@
     };
 
     const updateMix = () => {
-      // Both soundtracks share the same audio clock, including on mobile Safari.
+      // Only the background music is routed to the audio output.
       // A manual mute or a hidden tab must become silent immediately.
       const active = soundWanted();
-      fadeGain(heroGain, active && heroAudioEnabled && visible ? 1 : 0, !active || !heroAudioEnabled);
       fadeGain(gain, active && !visible && source ? 0.16 : 0, !active);
     };
 
@@ -129,15 +125,6 @@
           gain = context.createGain();
           gain.gain.value = 0;
           gain.connect(context.destination);
-          // Use a Web Audio gain for the existing hero video instead of its volume
-          // property, which cannot be adjusted reliably on iOS.
-          try {
-            const videoGain = context.createGain();
-            videoGain.gain.value = 0;
-            videoGain.connect(context.destination);
-            context.createMediaElementSource(heroVideo).connect(videoGain);
-            heroGain = videoGain;
-          } catch (_) { /* Retain native hero playback if media routing is unavailable. */ }
         }
         if (context.state !== 'running') context.resume().then(syncSoundUi).catch(() => {});
         if (!audioLoad) {
@@ -162,20 +149,11 @@
 
     const syncPlayback = () => {
       if (overlayActive) return;
-      const active = soundWanted();
-      // With the media element routed through Web Audio, leave it unmuted while
-      // scrolling: its gain reaches zero smoothly instead of cutting the audio.
-      heroVideo.muted = !active || !heroAudioEnabled || (!heroGain && !visible);
+      // The video never contributes audio, even when the music button is enabled.
+      heroVideo.muted = true;
       updateMix();
       if (document.hidden) {
         heroVideo.pause();
-      } else if (active && (visible || heroGain)) {
-        loadVideo();
-        heroVideo.volume = 1;
-        heroVideo.play().catch(() => {
-          if (soundWanted()) unlockPending = true;
-          syncSoundUi();
-        });
       } else if (!reduce && !navigator.connection?.saveData) {
         loadVideo();
         if (heroVideo.paused) heroVideo.play().catch(() => {});
@@ -187,6 +165,7 @@
       if (!overlayActive) return;
       overlayActive = false;
       onOverlayDismissed?.();
+      if (soundWanted()) unlockBackground();
       syncPlayback();
     };
     document.addEventListener('tamano-intro-finished', dismissEnterOverlay, { once: true });
@@ -195,14 +174,7 @@
       button.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
       button.addEventListener('click', e => {
         e.stopPropagation();
-        if (button === heroSound) {
-          heroAudioEnabled = !heroAudioEnabled;
-          if (heroAudioEnabled) userMuted = false;
-        } else {
-          userMuted = context?.state === 'running' ? !userMuted : false;
-          if (userMuted) heroAudioEnabled = false;
-        }
-        unlockPending = false;
+        userMuted = context?.state === 'running' ? !userMuted : false;
         if (!userMuted) unlockBackground();
         syncPlayback();
       });
@@ -211,11 +183,8 @@
     const recoverAudio = e => {
       if (!soundWanted() || e.target?.closest?.('#hero-sound, #scroll-sound')) return;
       if (!context || context.state !== 'running' || !audioLoad) unlockBackground();
-      if (unlockPending) {
-        unlockPending = false;
-        syncPlayback();
-      }
     };
+    document.addEventListener('pointerdown', recoverAudio, { passive: true });
     document.addEventListener('click', recoverAudio);
     document.addEventListener('touchend', recoverAudio, { passive: true });
     document.addEventListener('keydown', recoverAudio);
@@ -244,6 +213,7 @@
       }
       syncSoundUi();
     } else {
+      if (soundWanted()) unlockBackground();
       syncPlayback();
     }
   }
