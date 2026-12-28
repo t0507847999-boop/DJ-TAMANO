@@ -191,16 +191,30 @@ html.enter-open, html.enter-open body { overflow: hidden; }
   display: grid;
   place-items: center;
   padding: max(24px, env(safe-area-inset-top)) var(--pad) max(24px, env(safe-area-inset-bottom));
-  background:
-    radial-gradient(circle at 50% 42%, rgba(255, 34, 51, .16) 0%, rgba(7, 7, 7, .94) 52%, #050505 100%);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  animation: introReveal 2s ease-out both;
+  isolation: isolate;
+  animation: introReveal 2s linear both;
   pointer-events: none;
 }
+/* Independent background layer: fade it out continuously rather than
+   compositing the logo and a live backdrop blur into a single layer. */
+.enter::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 34% 35%, rgba(92, 45, 26, .34), transparent 40%),
+    radial-gradient(ellipse at 65% 48%, rgba(99, 22, 40, .32), transparent 52%),
+    radial-gradient(circle at 50% 42%, #291014 0%, #0b0909 58%, #050505 100%);
+  animation: introBackground 2s linear both;
+}
+@keyframes introBackground {
+  0%, 35% { opacity: 1; }
+  100% { opacity: 0; }
+}
 @keyframes introReveal {
-  0%, 65% { opacity: 1; visibility: visible; }
-  100% { opacity: 0; visibility: hidden; }
+  0% { visibility: visible; }
+  100% { visibility: hidden; }
 }
 .enter__inner {
   display: flex;
@@ -1272,11 +1286,6 @@ body {
 /* Desktop-only: preserve the metallic word and stage lighting without
    continuously repainting six gradient glyphs or huge blurred light beams. */
 @media (min-width: 769px) {
-  .enter {
-    background: radial-gradient(circle at 50% 42%, #291014 0%, #0b0909 52%, #050505 100%);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
   .hero__fill { display: none; animation: none; }
   .hero__mask { will-change: auto; }
   .hero__word .ch, .hero__word .ch--m {
