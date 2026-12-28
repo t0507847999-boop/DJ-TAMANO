@@ -428,14 +428,11 @@
 
   /* ---------- HERO: lightweight desktop scroll reveal ---------- */
   const hero = $('.hero');
-  const mask = $('.hero__mask');
-  const word = $('.hero__word');
   const desktop = gsap.matchMedia();
   const desktopQuery = '(min-width: 769px)';
   let heroTl;
   desktop.add(desktopQuery, () => {
-    // Keep the opening word, but never scale a viewport-sized layer to 26x.
-    // A short, reversible opacity/transform reveal is considerably cheaper.
+    // Reveal the hero content over the clean opening video as the visitor scrolls.
     heroTl = gsap.timeline({
       defaults: { ease: 'none' },
       scrollTrigger: {
@@ -448,8 +445,6 @@
     });
     heroTl
       .fromTo('.hero__intro', { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.28 }, 0)
-      .fromTo(word, { scale: 1 }, { scale: 1.10, duration: 0.54, ease: 'power1.out' }, 0)
-      .fromTo(mask, { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.44 }, 0.1)
       .fromTo('.hero__content', { autoAlpha: 0, y: 12 },
         { autoAlpha: 1, y: 0, duration: 0.43, ease: 'power1.out' }, 0.54)
       .to({}, { duration: 0.12 });
@@ -733,14 +728,12 @@
     });
   });
 
-  /* ---------- LOADER → HERO intro ---------- */
-  // The desktop entry overlay already reveals the opening word. Avoid six
-  // simultaneous large text animations and scaling a playing video behind it.
+  /* ---------- LOGO INTRO → HERO ---------- */
+  // Keep the mobile media and navigation entrance.
   if (compact.matches) {
     const intro = gsap.timeline();
     intro
       .from('.hero__media', { scale: 1.08, duration: 1.5, ease: 'expo.out' }, 0)
-      .from('.hero__word .ch', { yPercent: 105, duration: 1.3, ease: 'expo.out', stagger: 0.07 }, 0.1)
       .from('.hero__corner', { opacity: 0, y: 16, duration: 1, ease: 'power3.out', stagger: 0.1 }, 0.45)
       .from('.hero__cue', { opacity: 0, y: 10, duration: 1, ease: 'power3.out' }, 0.7)
       .from('.nav > *', { y: -30, opacity: 0, duration: 1, ease: 'expo.out', stagger: 0.06, clearProps: 'transform' }, 0.5);
