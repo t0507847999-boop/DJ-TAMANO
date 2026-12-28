@@ -1337,3 +1337,19 @@ body {
   .hero__beams i { display: none; animation: none; filter: none; }
   .grain { inset: 0; inline-size: 100%; block-size: 100%; animation: none; }
 }
+
+/* Gallery reel: poster card and accessible native video dialog */
+.hcard--reel .hcard__media { display:block; inline-size:100%; border:1px solid rgba(255,255,255,.14); cursor:pointer; }
+.hcard--reel .hcard__media img { transform:none; }
+.hcard--reel .hcard__media::after { content:""; position:absolute; inset:0; background:linear-gradient(0deg,rgba(0,0,0,.42),transparent 50%); pointer-events:none; }
+.hcard--reel figcaption { pointer-events:none; z-index:2; }
+.reel-play { position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%); z-index:2; display:grid; place-items:center; inline-size:66px; block-size:66px; border-radius:50%; background:var(--red); color:#fff; box-shadow:0 0 0 8px rgba(255,34,51,.18),0 8px 32px #0008; transition:scale .25s,box-shadow .25s; }
+.reel-play svg { inline-size:32px; block-size:32px; }
+.reel-trigger:hover .reel-play,.reel-trigger:focus-visible .reel-play { scale:1.08; box-shadow:0 0 0 12px rgba(255,34,51,.21),0 8px 32px #0008; }
+.reel-duration { position:absolute; inset-block-start:12px; inset-inline-end:12px; z-index:2; background:rgba(0,0,0,.7); color:white; border-radius:20px; padding:5px 10px; font-size:.9rem; letter-spacing:.04em; }
+.reel-dialog { position:fixed; inset:0; margin:auto; width:min(94vw,500px); max-width:none; max-height:94dvh; padding:12px; border:1px solid rgba(255,255,255,.16); border-radius:18px; background:#111; color:#f3efe8; overflow:auto; box-shadow:0 20px 90px rgba(0,0,0,.7); }
+.reel-dialog::backdrop { background:rgba(0,0,0,.88); backdrop-filter:blur(8px); }
+.reel-dialog__head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 4px 8px; }
+.reel-dialog__head h2 { font-size:1rem; margin:0; }
+.reel-dialog__close { width:44px; height:44px; border:1px solid rgba(255,255,255,.2); border-radius:50%; color:inherit; background:#1e1e1e; font-size:28px; line-height:1; cursor:pointer; }
+.reel-dialog__video { display:block; width:auto; max-width:100%; height:auto; max-height:calc(88dvh - 64px); aspect-ratio:9/16; object-fit:contain; margin:0 auto; background:#000; border-radius:10px; }

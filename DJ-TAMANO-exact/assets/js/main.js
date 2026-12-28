@@ -52,6 +52,7 @@
   const enterMutedBtn = $('#enter-muted');
   const heroVideo = $('#hero-video');
   const heroSound = $('#hero-sound');
+  const galleryDialog = $('#gallery-video-dialog');
   let overlayActive = Boolean(enterOverlay);
   let onOverlayDismissed = null;
 
@@ -76,7 +77,7 @@
           ? heroVideo.dataset.mobile : heroVideo.dataset.src;
       }
     };
-    const soundWanted = () => !overlayActive && !userMuted && !document.hidden;
+    const soundWanted = () => !overlayActive && !userMuted && !document.hidden && !galleryDialog?.open;
 
     const syncSoundUi = () => {
       const on = !overlayActive && !userMuted;
@@ -180,6 +181,8 @@
       syncSoundUi();
     };
 
+    galleryDialog?.addEventListener('gallery-video-state', syncPlayback);
+
     const dismissEnterOverlay = (withSound) => {
       if (!enterOverlay || !overlayActive) return;
       overlayActive = false;
@@ -252,6 +255,38 @@
   const compact = window.matchMedia('(max-width: 768px)');
   const motion = !!(window.gsap && window.ScrollTrigger) && !reduce;
   let lenis = null;
+
+  // Open the uploaded vertical reel only on explicit interaction.
+  // The existing audio mix is suspended while the dialog is open.
+  const reelTrigger = $('[data-gallery-video]');
+  const reelVideo = $('.reel-dialog__video');
+  if (reelTrigger && galleryDialog && reelVideo && typeof galleryDialog.showModal === 'function') {
+    reelTrigger.addEventListener('click', (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (galleryDialog.open) return;
+      galleryDialog.showModal();
+      lenis?.stop();
+      galleryDialog.dispatchEvent(new Event('gallery-video-state'));
+      if (!reelVideo.hasAttribute('src')) reelVideo.src = reelVideo.dataset.src;
+      reelVideo.play().catch(() => {}); // Native controls remain available.
+    });
+    $('[data-gallery-close]', galleryDialog)?.addEventListener('click', () => galleryDialog.close());
+    galleryDialog.addEventListener('click', (event) => {
+      if (event.target === galleryDialog) {
+        const rect = galleryDialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) galleryDialog.close();
+      }
+    });
+    galleryDialog.addEventListener('close', () => {
+      reelVideo.pause();
+      if (!overlayActive) lenis?.start();
+      galleryDialog.dispatchEvent(new Event('gallery-video-state'));
+      reelTrigger.focus({ preventScroll: true });
+    });
+  }
+
+
 
   /* ---------- smooth scroll ---------- */
   if (motion) {
@@ -572,7 +607,7 @@
   const parallaxCards = () => {
     const vw = window.innerWidth;
     gCards.forEach(({ el, img }) => {
-      if (!img) return;
+      if (!img || el.classList.contains('hcard--reel')) return;
       const r = el.getBoundingClientRect();
       if (r.right < -100 || r.left > vw + 100) return;
       const p = (r.left + r.width / 2) / vw - 0.5; // -0.5 … 0.5
