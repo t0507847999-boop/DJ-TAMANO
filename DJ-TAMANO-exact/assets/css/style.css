@@ -1317,3 +1317,10 @@ body {
 .reel-dialog__head h2 { font-size:1rem; margin:0; }
 .reel-dialog__close { width:44px; height:44px; border:1px solid rgba(255,255,255,.2); border-radius:50%; color:inherit; background:#1e1e1e; font-size:28px; line-height:1; cursor:pointer; }
 .reel-dialog__video { display:block; width:auto; max-width:100%; height:auto; max-height:calc(88dvh - 64px); aspect-ratio:9/16; object-fit:contain; margin:0 auto; background:#000; border-radius:10px; }
+
+/* Crawlable service-page links; original service CTAs remain unchanged. */
+.svc__details { text-decoration: underline; text-decoration-thickness: .045em; text-underline-offset: .13em; }
+.svc__details:hover { text-decoration-thickness: .08em; }
+.seo-footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; padding-block: 12px 24px; }
+.seo-footer-links a { text-decoration: underline; text-underline-offset: .25em; }
+.seo-footer-links a:hover { color: var(--red); }

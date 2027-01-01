@@ -7,4 +7,16 @@
     <loc>https://www.djtamano.co.il/artist.html</loc>
     <image:image><image:loc>https://www.djtamano.co.il/assets/img/club-pink.webp</image:loc></image:image>
   </url>
+  <url>
+    <loc>https://www.djtamano.co.il/weddings.html</loc>
+    <image:image><image:loc>https://www.djtamano.co.il/assets/img/first-dance.webp</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://www.djtamano.co.il/separate-weddings.html</loc>
+    <image:image><image:loc>https://www.djtamano.co.il/assets/img/wedding-lift.webp</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://www.djtamano.co.il/dj-course-netanya.html</loc>
+    <image:image><image:loc>https://www.djtamano.co.il/assets/img/logo-stage.webp</image:loc></image:image>
+  </url>
 </urlset>
