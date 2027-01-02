@@ -1324,3 +1324,23 @@ body {
 .seo-footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; padding-block: 12px 24px; }
 .seo-footer-links a { text-decoration: underline; text-underline-offset: .25em; }
 .seo-footer-links a:hover { color: var(--red); }
+
+/* Instagram Reels: portrait cards, independent of the photo feed. */
+#ig-reels-heading { margin:0; font:400 clamp(38px,5.5vw,100px)/1.1 Anton,Impact,sans-serif; letter-spacing:-.025em; }
+.ig-reels-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:var(--ig-gap); direction:ltr; }
+.ig-reels-card { position:relative; display:block; aspect-ratio:9/16; overflow:hidden; isolation:isolate; border-radius:8px; background:linear-gradient(155deg,#252020,#090909); border:1px solid #ffffff1a; }
+.ig-reels-card img { display:block; width:100%; height:100%; object-fit:cover; }
+.ig-reels-card::after { content:""; position:absolute; z-index:1; inset:0; background:linear-gradient(0deg,#0009 0%,transparent 45%); pointer-events:none; }
+.ig-reels-card .reel-play { inline-size:clamp(40px,4vw,58px); block-size:clamp(40px,4vw,58px); }
+.ig-reels-card .reel-play svg { inline-size:24px; block-size:24px; }
+.ig-reels-card .ig-reels-icon { position:absolute; z-index:2; top:12px; right:12px; width:23px; height:23px; color:#fff; filter:drop-shadow(0 1px 4px #0009); }
+.ig-reels-card:focus-visible { outline:2px solid var(--red); outline-offset:3px; }
+.ig-reel-dialog { width:min(96vw,460px); }
+.ig-reel-frame iframe { display:block; border:0; width:100%; height:min(73dvh,680px); min-height:220px; background:#fff; border-radius:8px; }
+.ig-reel-external { display:block; text-align:center; text-decoration:underline; padding:12px 4px 4px; font-size:.92rem; }
+@media(max-width:1100px) { .ig-reels-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:720px) { #ig-reels-heading { font-size:9.2vw; } .ig-reels-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .ig-reels-card img { transition:transform .5s var(--ease); }
+  .ig-reels-card:hover img { transform:scale(1.035); }
+}
