@@ -140,6 +140,25 @@ export async function media({token,id}) {
   }
   return photos;
 }
+// Only publish official Reel permalinks and cover images. Never proxy or store video/audio.
+export async function reels({token,id}) {
+  const fields = 'id,media_type,media_product_type,thumbnail_url,permalink,caption';
+  const result = [];
+  const seen = new Set();
+  let scanned = 0;
+  for await (const post of pages(id+'/media', fields, token)) {
+    if (++scanned > 120) break;
+    if (post.media_type !== 'VIDEO' || post.media_product_type !== 'REELS') continue;
+    const match = /^https:\/\/(?:www\.)?instagram\.com\/(?:reel|p)\/([\w-]+)\/?(?:\?.*)?$/i.exec(post.permalink || '');
+    if (!match || seen.has(match[1])) continue;
+    seen.add(match[1]);
+    const image = /^https:\/\/[\w.-]+\.(?:cdninstagram\.com|fbcdn\.net)\//i.test(post.thumbnail_url || '') ? post.thumbnail_url : null;
+    result.push({image, link:'https://www.instagram.com/reel/'+match[1]+'/',
+      alt:post.caption?.slice(0,150) || 'רילס של DJ TAMANO', type:'REEL'});
+    if (result.length === 6) break;
+  }
+  return result;
+}
 export function headers(res) {
   res.setHeader('Cache-Control','private, no-store');
   res.setHeader('Referrer-Policy','no-referrer');
