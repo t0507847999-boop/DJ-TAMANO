@@ -77,10 +77,11 @@
       }
     };
     const soundWanted = () => !overlayActive && !userMuted && !document.hidden && !galleryDialog?.open;
+    const audioReady = () => Boolean(source && context?.state === 'running');
 
     const syncSoundUi = () => {
       buttons.forEach(button => {
-        const on = !overlayActive && !userMuted && context?.state === 'running';
+        const on = !overlayActive && !userMuted && audioReady();
         button.classList.toggle('is-unmuted', on);
         button.setAttribute('aria-pressed', String(on));
         button.setAttribute('aria-label', on ? 'השתקת מוזיקת Afro House' : 'הפעלת מוזיקת Afro House');
@@ -112,7 +113,8 @@
       // Only the background music is routed to the audio output.
       // A manual mute or a hidden tab must become silent immediately.
       const active = soundWanted();
-      fadeGain(gain, active && !visible && source ? 0.16 : 0, !active);
+      // The logo intro is silent, but the Afro House track may play on the entire page afterwards.
+      fadeGain(gain, active && source ? 0.16 : 0, !active);
     };
 
     const unlockBackground = () => {
@@ -120,16 +122,18 @@
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (!AudioContext) return;
       try {
-        if (!context) {
+        if (!context || context.state === 'closed') {
+          source = null;
+          audioLoad = null;
           context = new AudioContext();
-          context.addEventListener('statechange', syncSoundUi);
+          context.addEventListener('statechange', () => { updateMix(); syncSoundUi(); });
           gain = context.createGain();
           gain.gain.value = 0;
           gain.connect(context.destination);
         }
         if (context.state !== 'running') context.resume().then(syncSoundUi).catch(() => {});
         if (!audioLoad) {
-          audioLoad = fetch('assets/audio/scroll-afro-house.mp3')
+          audioLoad = fetch('/assets/audio/scroll-afro-house.mp3')
             .then(response => {
               if (!response.ok) throw new Error('Background audio unavailable');
               return response.arrayBuffer();
@@ -142,7 +146,14 @@
               source.connect(gain);
               source.start();
               updateMix();
-            }).catch(() => { audioLoad = null; });
+              syncSoundUi();
+            }).catch(() => {
+              // Only show the on state after the file has decoded and the source has started.
+              source = null;
+              audioLoad = null;
+              updateMix();
+              syncSoundUi();
+            });
         }
       } catch (_) { /* Audio is optional; navigation must remain usable. */ }
       updateMix();
@@ -177,7 +188,8 @@
       button.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
       button.addEventListener('click', e => {
         e.stopPropagation();
-        userMuted = context?.state === 'running' ? !userMuted : false;
+        // A failed or still-loading source must not turn a request to play into a mute.
+        userMuted = audioReady() ? !userMuted : false;
         if (!userMuted) unlockBackground();
         syncPlayback();
       });
@@ -188,11 +200,16 @@
       if (!context || context.state !== 'running' || !audioLoad) unlockBackground();
     };
     document.addEventListener('pointerdown', recoverAudio, { passive: true });
+    document.addEventListener('pointerup', recoverAudio, { passive: true });
     document.addEventListener('click', recoverAudio);
     document.addEventListener('touchend', recoverAudio, { passive: true });
     document.addEventListener('keydown', recoverAudio);
     document.addEventListener('visibilitychange', () => {
       if (soundWanted() && context?.state !== 'running') context?.resume().catch(() => {});
+      syncPlayback();
+    });
+    window.addEventListener('pageshow', () => {
+      if (soundWanted() && context && context.state !== 'running') context.resume().catch(() => {});
       syncPlayback();
     });
     if ('IntersectionObserver' in window) {
