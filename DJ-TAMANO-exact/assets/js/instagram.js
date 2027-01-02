@@ -110,3 +110,81 @@
     window.addEventListener('resize', balance);
   } catch { /* Keep the local gallery available offline. */ }
 })();
+
+
+// Reels use covers from the connected Instagram account and the official embed
+// only after a visitor chooses a Reel. No video/audio download or autoplay.
+(async () => {
+  const section = document.getElementById('instagram-reels');
+  if (!section) return;
+  const grid = section.querySelector('.ig-reels-grid');
+  const dialog = section.querySelector('.ig-reel-dialog');
+  const frame = section.querySelector('.ig-reel-frame');
+  const external = section.querySelector('.ig-reel-external');
+  const playIcon = '<span class="reel-play" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l12-7z"/></svg></span>';
+  const seen = new Set();
+  let opener;
+  const close = () => dialog.close();
+  dialog.querySelector('.reel-dialog__close').addEventListener('click', close);
+  dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
+  dialog.addEventListener('close', () => {
+    frame.replaceChildren();
+    external.removeAttribute('href');
+    opener?.focus({preventScroll:true});
+    opener = undefined;
+  });
+
+  try {
+    const response = await fetch('/api/instagram/feed?reels=1', {credentials:'omit'});
+    if (!response.ok) return;
+    const posts = await response.json();
+    if (!Array.isArray(posts)) return;
+    for (const post of posts.slice(0,6)) {
+      if (post?.type !== 'REEL') continue;
+      const match = /^https:\/\/www\.instagram\.com\/reel\/([\w-]+)\/$/i.exec(post.link || '');
+      if (!match || seen.has(match[1])) continue;
+      seen.add(match[1]);
+      const link = document.createElement('a');
+      link.className = 'ig-reels-card reel-trigger';
+      link.href = post.link;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.setAttribute('aria-label', 'צפייה ברילס: '+(post.alt || 'DJ TAMANO'));
+      if (typeof post.image === 'string' && /^https:\/\/[\w.-]+\.(?:cdninstagram\.com|fbcdn\.net)\//i.test(post.image)) {
+        const img = new Image();
+        img.alt = post.alt || 'רילס של DJ TAMANO';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        img.width = 360;
+        img.height = 640;
+        img.onerror = () => img.remove();
+        img.src = post.image;
+        link.append(img);
+      }
+      link.insertAdjacentHTML('beforeend', playIcon);
+      const icon = section.querySelector('.ig-profile svg').cloneNode(true);
+      icon.classList.add('ig-reels-icon');
+      link.append(icon);
+      link.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+            typeof dialog.showModal !== 'function') return;
+        event.preventDefault();
+        opener = link;
+        external.href = link.href;
+        const embed = document.createElement('iframe');
+        embed.title = 'רילס של DJ TAMANO באינסטגרם';
+        embed.src = link.href+'embed/';
+        embed.allow = 'encrypted-media; picture-in-picture; fullscreen';
+        embed.allowFullscreen = true;
+        embed.referrerPolicy = 'strict-origin-when-cross-origin';
+        frame.replaceChildren(embed);
+        dialog.showModal();
+      });
+      grid.append(link);
+    }
+    if (!grid.childElementCount) return;
+    section.hidden = false;
+    requestAnimationFrame(() => window.ScrollTrigger?.refresh(true));
+  } catch { /* The existing gallery remains usable if Instagram is unavailable. */ }
+})();
